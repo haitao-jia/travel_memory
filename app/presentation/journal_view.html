@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>游迹 · 这一条</title>
+<style>
+  /* 这一页只放一条：像朋友圈点开某一条动态的样子 ——
+     头像 + 名字、正文、九宫格照片、底下时间地点。 */
+  :root {
+    --ink: #333333;
+    --ink-2: #7b7b7b;
+    --ink-3: #b2b2b2;
+    --line: #ededed;
+    --wechat-blue: #576b95;
+    --star: #e2a53c;
+    --green: #1f7a4a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #ededed; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    font-size: 14px; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 10px 0 70px; }
+
+  /* ── 顶部 ── */
+  .topbar { display: flex; align-items: center; gap: 12px; padding: 6px 14px 12px; }
+  .back {
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+    font-size: 12.5px; color: #4c4c4c; background: rgba(255, 255, 255, .8);
+    border-radius: 99px; padding: 4px 12px;
+  }
+  .back:hover { background: #fff; color: #000; }
+  .topbar .spacer { flex: 1; }
+  .topbar .date { font-size: 11.5px; color: var(--ink-2); }
+
+  /* ── 那一条 ── */
+  .post { background: #fff; border-radius: 3px; padding: 16px 16px 12px; }
+
+  .post-head { display: flex; gap: 10px; align-items: flex-start; }
+  .avatar {
+    flex: 0 0 auto; width: 42px; height: 42px; border-radius: 5px;
+    background: linear-gradient(160deg, #2f6f52, #8fae9b);
+    color: #fff; font-size: 16px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    letter-spacing: 1px; overflow: hidden;
+  }
+  /* 有头像图就铺满这 42px 的方块，没图才露底色上的首字 */
+  .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .who { min-width: 0; }
+  .who b { display: block; font-size: 14.5px; font-weight: 600; color: var(--wechat-blue); line-height: 1.4; }
+  .who span {
+    display: block; font-size: 11.5px; color: var(--ink-3); margin-top: 1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .more-wrap { position: relative; margin-left: auto; }
+  .more {
+    border: 0; background: none; color: #c8c8c8;
+    font-size: 18px; line-height: 1; padding: 2px 6px; cursor: pointer; font-family: inherit;
+  }
+  .more:hover, .more[aria-expanded="true"] { color: #8c8c8c; }
+  /* 点「⋯」展开的小菜单：修改 / 删除 */
+  .more-menu {
+    position: absolute; right: 0; top: 26px; min-width: 116px; padding: 4px;
+    background: #fff; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
+    border: 1px solid #f0f0ee; z-index: 30;
+  }
+  .more-menu[hidden] { display: none; }
+  .more-menu button {
+    display: block; width: 100%; border: 0; background: none; cursor: pointer;
+    font-family: inherit; font-size: 13px; color: var(--ink); text-align: left;
+    padding: 8px 10px; border-radius: 6px; line-height: 1.4;
+  }
+  .more-menu button:hover { background: #f5f5f3; }
+  /* 删除是破坏性操作，用红字和修改分开，别看错 */
+  .more-menu button[data-act="del"] { color: #b8452f; }
+  .more-menu button[data-act="del"]:hover { background: #fdf1ee; }
+
+  .post-text {
+    font-size: 15px; line-height: 1.72; color: var(--ink);
+    white-space: pre-wrap; word-break: break-word;
+    margin: 12px 0 0;
+  }
+  .post-text.only { margin-bottom: 4px; }
+
+  /* 九宫格：1 张放大、4 张 2×2、其余 3 列（都是朋友圈的排法） */
+  .grid { display: grid; gap: 4px; margin-top: 12px; width: 100%; }
+  .grid:empty { display: none; margin-top: 0; }
+  .grid.n1 { grid-template-columns: 1fr; width: 240px; max-width: 100%; }
+  .grid.n2 { grid-template-columns: repeat(2, 1fr); width: 66%; }
+  .grid.n4 { grid-template-columns: repeat(2, 1fr); width: 66%; }
+  .grid.n3, .grid.n5, .grid.n6, .grid.n7, .grid.n8, .grid.n9 {
+    grid-template-columns: repeat(3, 1fr); width: 100%;
+  }
+  .grid img {
+    width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block;
+    border-radius: 3px; background: #f2f2f2; cursor: zoom-in;
+  }
+
+  /* ── 底部：时间 / 地点 / 心情 ── */
+  .post-foot {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-top: 14px; padding-top: 11px; border-top: 1px solid #f5f5f5;
+    font-size: 11.5px; color: var(--ink-3);
+  }
+  /* 地点是个按钮：点一下就弹出这一处的地图 */
+  .post-foot .place {
+    border: 0; background: none; padding: 0; font-family: inherit; font-size: 11.5px;
+    color: var(--wechat-blue); cursor: pointer; line-height: 1.4;
+    max-width: 64%; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; text-align: left;
+  }
+  .post-foot .place:hover { text-decoration: underline dotted; }
+  .post-foot .stars { margin-left: auto; color: var(--star); font-size: 12.5px; letter-spacing: 1px; }
+  .post-foot .stars i { font-style: normal; color: #dddddd; }
+  .post-foot .stars i.on { color: var(--star); }
+  .post-foot .mood-word { color: var(--ink-2); font-size: 11px; }
+
+  /* 页面底部的一句说明 */
+  .note {
+    margin: 16px 14px 0; font-size: 11px; color: #a8a8a8; line-height: 1.8; text-align: center;
+  }
+
+  /* ── 空的 / 出错 ── */
+  .blank {
+    background: #fff; border-radius: 3px; margin: 0 14px;
+    padding: 40px 20px; text-align: center; color: var(--ink-2); font-size: 13px;
+  }
+  .blank a { color: var(--wechat-blue); text-decoration: none; }
+
+  /* ── 点地点：弹出这一处的地图 ── */
+  .map-mask {
+    position: fixed; inset: 0; background: rgba(24, 24, 22, .5);
+    display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+  }
+  .map-card {
+    width: 100%; max-width: 520px; max-height: 88vh; background: #fff;
+    border-radius: 10px; overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, .24);
+  }
+  .map-top { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-bottom: 1px solid #f0f0f0; }
+  .map-top strong { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .map-top .sp { flex: 1; }
+  .map-close {
+    border: 0; background: none; cursor: pointer; font-size: 16px; line-height: 1;
+    color: #b2b2b2; padding: 2px 4px; font-family: inherit;
+  }
+  .map-canvas { height: 360px; min-height: 240px; flex: 1 1 auto; background: #f3f3f1; }
+  .map-foot { padding: 10px 14px 12px; border-top: 1px solid #f0f0f0; }
+  .map-cur { font-size: 11.5px; color: var(--ink-2); line-height: 1.6; min-height: 18px; }
+  .map-cur b { color: var(--ink); font-weight: 600; }
+
+  /* ── 全屏看图 ── */
+  .viewer {
+    position: fixed; inset: 0; background: rgba(10, 10, 10, .9);
+    display: flex; align-items: center; justify-content: center; z-index: 40; padding: 16px;
+  }
+  .viewer img { max-width: 100%; max-height: 100%; border-radius: 4px; }
+
+  @media (max-width: 520px) {
+    .post { padding: 14px 13px 10px; }
+    .post-text { font-size: 14.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" id="back" href="/ui/travel_book.html">← 返回</a>
+    <span class="spacer"></span>
+    <span class="date" id="top-date"></span>
+  </div>
+
+  <div id="app">
+    <div class="blank">正在读取这一条…</div>
+  </div>
+
+  <div class="note">这一条存在数据库里（diary_entries），换浏览器也还在；照片存在照片桶里，由后端按登录态转发。</div>
+</div>
+
+<script src="/ui/common.js"></script>
+<script src="/ui/auth.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var MOOD_WORDS = ['', '低落', '一般', '还行', '开心', '很好'];
+
+  var tripId = 0;
+  var entryId = 0;
+
+  (function parseHash() {
+    var t = /trip=(\d+)/.exec(window.location.hash || '');
+    if (t) tripId = Number(t[1]);
+    var i = /id=(\d+)/.exec(window.location.hash || '');
+    if (i) entryId = Number(i[1]);
+  })();
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+  }
+
+  // 数据库那条（diary_entries）→ 这一页惯用的短名字
+  function fromApi(e) {
+    return {
+      id: e.id,
+      at: e.timestamp,
+      text: e.content_text,
+      mood: e.mood_score,
+      city: e.location_city,
+      place: e.location_name,
+      lat: e.location_lat,
+      lng: e.location_lng,
+      photos: (e.photos || []).map(function (p) { return p.key; })
+    };
+  }
+
+  // 游迹只记到"哪一天"，不显示几点：日期就是用户自己选的那天
+  function dayText(ts) {
+    var s = String(ts || '');
+    if (s.length < 10) return '';
+    return s.slice(0, 4) + '年' + Number(s.slice(5, 7)) + '月' + Number(s.slice(8, 10)) + '日';
+  }
+
+  // 照片：条目存 key，这里拼成同域地址（photoSrc 见 common.js）
+  function loadPhotoUrl(key) {
+    return Promise.resolve(window.photoSrc(key));
+  }
+
+  function starsHtml(mood) {
+    var out = '';
+    for (var i = 1; i <= 5; i++) out += '<i class="' + (i <= mood ? 'on' : '') + '">★</i>';
+    return out;
+  }
+
+  function showBlank(msg) {
+    $('app').innerHTML = '<div class="blank">' + msg +
+      '<br><br><a href="' + (tripId ? '/ui/plan_detail.html#trip=' + tripId : '/ui/travel_book.html#footprints') +
+      '">← 回' + (tripId ? '打卡页' : '旅行档案') + '</a></div>';
+  }
+
+  async function render() {
+    var who = await window.requireLogin();   // 未登录先跳登录页；已登录时返回 /users/me 的 body
+    if (!who) return;
+    if (!entryId) { showBlank('没带 id 参数，不知道要显示哪一条游迹。'); return; }
+
+    // 从数据库读这一条（不是浏览器里的草稿）
+    var row = null;
+    try {
+      var r = await fetch('/api/v1/diary/entries/' + entryId,
+        { headers: { Accept: 'application/json' } });
+      if (r.ok) row = await r.json();
+    } catch (e) { row = null; }
+
+    if (!row) {
+      showBlank('这一条不在了（可能已经被删掉，或者链接里的 id 不对）。');
+      return;
+    }
+
+    var n = fromApi(row);
+    // URL 里带了 trip 就用它；没带（比如从别处拿到单条链接）就用这条自己的 trip_id
+    tripId = tripId || row.trip_id || 0;
+
+    // 这条是谁发的：用当前账号的昵称和头像；没设头像就退回首字方块
+    // （连不上后端时 requireLogin 返回 true，拿不到用户信息，就退回"我"）
+    var me = (who && typeof who === 'object') ? who : null;
+    var nick = (me && me.nickname) || (me && me.name) || '我';
+
+    $('back').href = tripId
+      ? '/ui/plan_detail.html#trip=' + tripId
+      : '/ui/travel_book.html#footprints';
+    if ($('top-date')) $('top-date').textContent = dayText(n.at);
+
+    var photos = n.photos || [];
+    var nClass = 'n' + Math.min(9, Math.max(1, photos.length));
+
+    var grid = '';
+    if (photos.length) {
+      grid = '<div class="grid ' + nClass + '">' + photos.slice(0, 9).map(function (k, i) {
+        return '<img data-key="' + esc(k) + '" data-i="' + i + '" alt="">';
+      }).join('') + '</div>';
+    }
+
+    var foot = [];
+    // 日期已经在顶栏显示完整年月日，页脚不再重复时间
+    // 地点：点一下就能看到这一处的地图
+    var placeName = n.place || n.city || '';
+    if (placeName) {
+      foot.push('<button type="button" class="place"' +
+        ' data-name="' + esc(placeName) + '"' +
+        ' data-city="' + esc(n.city || '') + '"' +
+        ' data-lat="' + esc(n.lat === null || n.lat === undefined ? '' : n.lat) + '"' +
+        ' data-lng="' + esc(n.lng === null || n.lng === undefined ? '' : n.lng) + '">' +
+        '📍 ' + esc(placeName) + '</button>');
+    }
+    var mood = '';
+    if (n.mood) {
+      mood = '<span class="stars">' + starsHtml(n.mood) + '</span>' +
+        '<span class="mood-word">' + esc(MOOD_WORDS[n.mood] || '') + '</span>';
+    }
+
+    var where = String(n.city || '');
+    $('app').innerHTML =
+      '<article class="post">' +
+      '<div class="post-head">' +
+      '<div class="avatar">' +
+      (me && me.avatar_url
+        ? '<img src="' + esc(me.avatar_url) + '" alt="">'
+        : esc(nick.slice(0, 1))) +
+      '</div>' +
+      '<div class="who"><b>' + esc(nick) + '</b><span>' + esc(where || '这一版') + '</span></div>' +
+      '<div class="more-wrap">' +
+      '<button type="button" class="more" id="more-btn" aria-label="更多操作" aria-expanded="false">⋯</button>' +
+      '<div class="more-menu" id="more-menu" hidden>' +
+      '<button type="button" data-act="edit">修改</button>' +
+      '<button type="button" data-act="del">删除</button>' +
+      '</div></div>' +
+      '</div>' +
+      (n.text ? '<div class="post-text' + (photos.length ? '' : ' only') + '">' +
+        esc(n.text) + '</div>' : '') +
+      grid +
+      '<div class="post-foot">' + foot.join('') + mood + '</div>' +
+      '</article>';
+
+    // 图一张一张填，谁先回来谁先显示（不整页等最慢的那张）；
+    // 签不到链接或图挂了就把这一格收掉，别留一张裂开的图
+    Array.prototype.forEach.call(document.querySelectorAll('.grid img[data-key]'), function (img) {
+      loadPhotoUrl(img.getAttribute('data-key')).then(function (url) {
+        if (!url) { img.remove(); return; }
+        img.onerror = function () { img.remove(); };
+        img.src = url;
+      });
+    });
+  }
+
+  // ── 点地点：弹出这一处的地图 ──
+  function ensureLeaflet() {
+    if (window.L) return Promise.resolve(true);
+    if (ensureLeaflet._p) return ensureLeaflet._p;
+    ensureLeaflet._p = new Promise(function (resolve) {
+      var css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(css);
+      var js = document.createElement('script');
+      js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      js.onload = function () { resolve(!!window.L); };
+      js.onerror = function () { resolve(false); };
+      document.head.appendChild(js);
+    });
+    return ensureLeaflet._p;
+  }
+
+  var mapState = null;
+
+  function closePlaceMap() {
+    var host = $('map-mask');
+    if (mapState && mapState.map) {
+      try { mapState.map.remove(); } catch (e) { /* 已经拆了 */ }
+    }
+    mapState = null;
+    if (host && host.parentNode) host.parentNode.removeChild(host);
+  }
+
+  async function searchPlace(q, city) {
+    try {
+      var r = await fetch('/api/v1/maps/search?q=' + encodeURIComponent(q) +
+        '&city=' + encodeURIComponent(city || '') + '&limit=3',
+        { headers: { Accept: 'application/json' } });
+      if (!r.ok) return null;
+      var d = await r.json();
+      var list = (d && d.places) || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].lat && list[i].lng) return list[i];
+      }
+      return null;
+    } catch (e) { return null; }
+  }
+
+  async function openPlaceMap(info) {
+    if ($('map-mask')) return;
+    var host = document.createElement('div');
+    host.id = 'map-mask';
+    host.className = 'map-mask';
+    host.innerHTML =
+      '<div class="map-card">' +
+      '<div class="map-top"><strong>' + esc(info.name || '位置') + '</strong><span class="sp"></span>' +
+      '<button type="button" class="map-close" id="m-close" title="关闭">✕</button></div>' +
+      '<div class="map-canvas" id="m-canvas"></div>' +
+      '<div class="map-foot"><div class="map-cur" id="m-cur">正在找这个位置…</div></div>' +
+      '</div>';
+    document.body.appendChild(host);
+    host.addEventListener('click', function (e) {
+      if (e.target === host || e.target.closest('#m-close')) closePlaceMap();
+    });
+
+    var curEl = $('m-cur');
+    var ok = await ensureLeaflet();
+    if (!ok) {
+      if (curEl) curEl.textContent = '地图没加载出来，检查一下网络再点一次。';
+      return;
+    }
+
+    var L = window.L;
+    var map = L.map('m-canvas', {
+      zoomControl: true, scrollWheelZoom: true,
+      zoomSnap: .25, zoomDelta: .5, minZoom: 3
+    }).setView([34.0, 108.0], 4);
+    L.tileLayer(window.AMAP_TILE, {
+      subdomains: ['1', '2', '3', '4'], maxZoom: 18, attribution: '底图 © 高德地图'
+    }).addTo(map);
+    mapState = { map: map, marker: null };
+    setTimeout(function () {
+      if (mapState && mapState.map) mapState.map.invalidateSize();
+    }, 80);
+
+    function mark(lat, lng, name, addr) {
+      map.setView([lat, lng], 16);
+      if (!mapState) return;
+      if (mapState.marker) {
+        mapState.marker.setLatLng([lat, lng]);
+      } else {
+        mapState.marker = L.marker([lat, lng]).addTo(map);
+      }
+      if (name) mapState.marker.bindPopup(esc(name)).openPopup();
+      if (curEl) {
+        curEl.innerHTML = '<b>' + esc(name || info.name || '这个位置') + '</b>' +
+          (addr ? ' · ' + esc(addr) : '') +
+          '<br><span style="color:#b9b9b9">' + lat.toFixed(5) + ', ' + lng.toFixed(5) + '</span>';
+      }
+    }
+
+    // 1) 记了坐标：直接落点，顺手补个地址
+    if (info.lat !== '' && info.lng !== '') {
+      var lat = Number(info.lat);
+      var lng = Number(info.lng);
+      if (isFinite(lat) && isFinite(lng)) {
+        mark(lat, lng, info.name, '');
+        try {
+          var r = await fetch('/api/v1/maps/regeo?lat=' + lat + '&lng=' + lng,
+            { headers: { Accept: 'application/json' } });
+          if (r.ok) {
+            var d = await r.json();
+            if (d && d.address && mapState) mark(lat, lng, info.name, d.address);
+          }
+        } catch (e) { /* 地址补不上不影响定位 */ }
+        return;
+      }
+    }
+
+    // 2) 只记了名字：按名字搜一次，搜不到用城市兜底
+    var tries = [info.name, info.city].filter(Boolean);
+    for (var i = 0; i < tries.length; i++) {
+      var hit = await searchPlace(tries[i], info.city);
+      if (hit) {
+        mark(hit.lat, hit.lng, hit.name || info.name, hit.address || '');
+        return;
+      }
+    }
+    if (curEl) curEl.textContent = '这一条只记了名字，没记坐标，地图上没找到它。';
+  }
+
+  // 点图全屏看原图；点任意处关
+  document.addEventListener('click', function (e) {
+    var placeBtn = e.target.closest('.post-foot .place');
+    if (placeBtn) {
+      e.preventDefault();
+      openPlaceMap({
+        name: placeBtn.getAttribute('data-name') || '',
+        city: placeBtn.getAttribute('data-city') || '',
+        lat: placeBtn.getAttribute('data-lat') || '',
+        lng: placeBtn.getAttribute('data-lng') || ''
+      });
+      return;
+    }
+    var img = e.target.closest('.grid img');
+    if (!img || !img.src) return;
+    var viewer = document.createElement('div');
+    viewer.className = 'viewer';
+    viewer.innerHTML = '<img src="' + img.src + '" alt="">';
+    viewer.addEventListener('click', function () {
+      if (viewer.parentNode) viewer.parentNode.removeChild(viewer);
+    });
+    document.body.appendChild(viewer);
+  });
+
+  // 「⋯」→ 展开小菜单；点「修改」进编辑页，点「删除」真删（含照片对象）
+  document.addEventListener('click', function (e) {
+    var moreBtn = e.target.closest('#more-btn');
+    var menu = $('more-menu');
+    if (moreBtn) {
+      var open = moreBtn.getAttribute('aria-expanded') === 'true';
+      moreBtn.setAttribute('aria-expanded', String(!open));
+      if (menu) menu.hidden = open;
+      return;
+    }
+    var act = e.target.closest('.more-menu [data-act]');
+    if (act && act.getAttribute('data-act') === 'edit') {
+      window.location.href = '/ui/journal_edit.html#id=' + entryId +
+        (tripId ? '&trip=' + tripId : '');
+      return;
+    }
+    if (act && act.getAttribute('data-act') === 'del') {
+      deleteEntry(act);
+      return;
+    }
+    if (menu && !menu.hidden && !e.target.closest('.more-wrap')) {
+      menu.hidden = true;
+      var b = $('more-btn');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  // 删这一条游迹：后端会把库里的行和 MinIO 里的照片一起清掉
+  async function deleteEntry(btn) {
+    if (!entryId) return;
+    if (!window.confirm('删掉这条游迹？照片也会一起删掉，删了找不回来。')) return;
+
+    btn.disabled = true;
+    btn.textContent = '删除中…';
+    var r = await fetch('/api/v1/diary/entries/' + entryId, { method: 'DELETE' });
+    if (!r.ok) {
+      var t = await r.text();
+      showBlank('没删掉：后端返回 ' + r.status + '（' + t.slice(0, 160) + '）');
+      return;
+    }
+    // 回上一处：挂行程的这条从打卡页来，没挂的从档案页来
+    window.location.href = tripId
+      ? '/ui/plan_detail.html#trip=' + tripId
+      : '/ui/travel_book.html#footprints';
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

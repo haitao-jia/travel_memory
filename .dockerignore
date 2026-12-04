@@ -1,0 +1,51 @@
+# ══════════════════════════════════════════════════════════════════════
+# .dockerignore —— 构建镜像时"不要发给 Docker 的东西"
+#
+# 作用：docker build 会把构建上下文（这里是项目根目录）整个打包送到 Docker，
+#      不排除的话 .env、虚拟环境、日志、egg-info 都会一起送进去 ——
+#      既慢，又有把密钥烤进镜像的风险。
+#      注意：它和 .gitignore 是两回事，两个都要维护。
+# ══════════════════════════════════════════════════════════════════════
+
+# ── 密钥：绝对不能进镜像 ──
+.env
+.env.local
+.env.production
+
+# ── 版本控制与编辑器 ──
+.git
+.gitignore
+.idea
+.vscode
+
+# ── Python 运行产物 ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# ── 本地虚拟环境（镜像里用基础镜像自带的 python） ──
+.venv/
+venv/
+env/
+
+# ── 运行期产物 ──
+logs/
+models/
+
+# ── 本地数据卷（容器自己管理，不需要拷进镜像） ──
+docker/mysql/
+docker/milvus/
+docker/minio/
+
+# ── 镜像里用不到的东西 ──
+docs/
+scripts/
+deploy/
+
+# 说明：README.md 不排除 —— Dockerfile 里 COPY 了它（打包元数据要用），
+#      真正用不到又很大的目录（docs / scripts）在上面排掉了。

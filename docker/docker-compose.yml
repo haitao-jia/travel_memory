@@ -1,0 +1,190 @@
+# ══════════════════════════════════════════════════════════════════
+# docker-compose.yml —— 用一条命令起好本地依赖服务
+#
+# 用法（在项目根目录执行）：
+#     docker compose -f docker/docker-compose.yml up -d        # 全部启动
+#     docker compose -f docker/docker-compose.yml up -d mysql  # 只起数据库
+#     docker compose -f docker/docker-compose.yml ps           # 看状态
+#     docker compose -f docker/docker-compose.yml logs -f mysql  # 看日志
+#     docker compose -f docker/docker-compose.yml down         # 停止（数据卷保留）
+#
+# 现在共 4 个服务：mysql（业务数据）、etcd + minio + milvus（Milvus 的元数据/
+# 对象存储/向量本体，三个必须一起起）。只想起数据库时用上面的 `up -d mysql`，
+# 不用整个 compose 都拉起来。
+# ══════════════════════════════════════════════════════════════════
+
+services:
+  # ────────────────────────────────────────────────────────────────
+  # MySQL：存 trips / day_plans / spots / diary_entries / diary_photos / users 共 6 张表
+  # ────────────────────────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0                 # 官方镜像；8.0 是国内云上最常见的 LTS 版本
+    container_name: travel-mysql     # 固定容器名。本机已有另一个 chat-mysql，不能同名
+
+    # 端口映射：宿主机的 3308 → 容器里的 3306
+    # 左边是"你电脑上的端口"（.env 里 MYSQL_PORT=3308 指的就是它），右边是容器内部的端口。
+    # 为什么不用 3306：本机有个 MySQL57 服务正占着 3306；
+    # 为什么不用 3307：另一个项目的 chat-mysql 容器占着 3307。3308 是空着的。
+    ports:
+      - "3308:3306"
+
+    # 初始化账号。必须和项目根目录 .env 里的 MYSQL_* 完全一致，否则 session.py 连不上。
+    environment:
+      MYSQL_ROOT_PASSWORD: root123      # root 密码，只用于容器管理，项目代码用的是 travel 账号
+      MYSQL_DATABASE: travel_agent      # 容器第一次启动时自动建这个库
+      MYSQL_USER: travel                # 自动创建的普通账号（不用 root 跑业务）
+      MYSQL_PASSWORD: travel123         # 该账号的密码
+      TZ: Asia/Shanghai                 # 时区，免得日志和 created_at 差 8 小时
+
+    # 启动参数：
+    #   utf8mb4            支持 emoji（旅行日记里带表情很正常，utf8 只有 3 字节存不下）
+    #   mysql_native_password  用老式密码插件。MySQL 8 默认的 caching_sha2_password
+    #                      在部分 Python 驱动上会报"需要 cryptography 包"，先用这个避开
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+
+    # 数据卷：把容器里的数据目录挂到宿主机上的一个命名卷。
+    # 不配这个的话，容器一删（docker compose down）数据就没了 —— 表结构和数据全丢。
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+    # 健康检查：用 mysqladmin ping 探活，容器状态会显示 (healthy) 而不是只有 (running)。
+    # $$ 是转义写法：$${MYSQL_ROOT_PASSWORD} 表示"容器内部的环境变量"，不是 compose 的插值。
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s               # 首次启动要初始化数据目录，给它 30 秒宽限
+
+    restart: unless-stopped           # 开机/守护进程重启后自动拉起，手动 stop 的则不拉
+
+
+  # ────────────────────────────────────────────────────────────────
+  # etcd：Milvus 的"档案柜"
+  #
+  # Milvus 自己不存元数据，它把"有哪些集合、字段长什么样、建了什么索引"
+  # 这类必须强一致的小数据放在 etcd 里。少这一个，Milvus 起不来。
+  # ────────────────────────────────────────────────────────────────
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.5
+    container_name: travel-etcd
+
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision   # 只保留最近 N 个版本，防止 etcd 日志无限长
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"  # 后端存储上限 4GB
+      ETCD_SNAPSHOT_COUNT: "50000"
+
+    volumes:
+      - etcd_data:/etcd
+
+    # 只监听容器内，不映射到宿主机端口：外部不需要直接访问 etcd
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+    restart: unless-stopped
+
+
+  # ────────────────────────────────────────────────────────────────
+  # MinIO：一套对象存储，两个用户
+  #
+  # 用户一：本项目存照片原图（bucket: travel-photos，由 minio.py 创建）
+  # 用户二：Milvus 存向量索引的落盘文件（它自己用内部 bucket，默认 a-bucket）
+  #
+  # 复用同一个容器的理由：bucket 天然隔离，省内存也省端口。
+  # 为什么端口是 9000 / 9001：.env 里 MINIO_ENDPOINT=localhost:9000 早写好了，
+  # 9001 是网页控制台（浏览器里看/传文件用）。
+  # ────────────────────────────────────────────────────────────────
+  minio:
+    # 为什么不是官方 minio/minio：该仓库 2025 年已从 Docker Hub 下架（会报 404/403），
+    # 官方社区版二进制也停止分发（dl.min.io 返回 410 Gone）。
+    # pgsty/minio 是社区用它同一份源码重建的镜像，命令行、端口、控制台完全一致。
+    image: pgsty/minio:latest
+    container_name: travel-minio
+
+    environment:
+      MINIO_ROOT_USER: minioadmin        # 必须和 .env 的 MINIO_ACCESS_KEY 一致
+      MINIO_ROOT_PASSWORD: minioadmin    # 必须和 .env 的 MINIO_SECRET_KEY 一致
+
+    ports:
+      - "9000:9000"    # S3 API：代码用这个传文件、拿预签名 URL
+      - "9001:9001"    # 控制台网页：http://127.0.0.1:9001
+
+    volumes:
+      - minio_data:/minio_data
+
+    command: minio server /minio_data --console-address ":9001"
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+    restart: unless-stopped
+
+
+  # ────────────────────────────────────────────────────────────────
+  # Milvus standalone（单机版）
+  #
+  # 它自己只做计算和索引，元数据给 etcd、文件给 MinIO —— 所以 depends_on
+  # 用 service_healthy：等那两个真的健康了再启动，不然会启动即退出。
+  #
+  # 19530：pymilvus 连的 gRPC 端口（.env 里 MILVUS_PORT=19530 就是它）
+  # 9091 ：健康检查 / 监控端口，容器状态靠它探活
+  #
+  # 内存提醒：这个容器空闲常驻约 2~2.5GB，起之前确认宿主机有 3GB 以上可用，
+  # 否则 WSL 会直接把它 OOM 掉（表现是容器反复重启、日志里 OOMKilled）。
+  # ────────────────────────────────────────────────────────────────
+  milvus:
+    image: milvusdb/milvus:v2.4.13
+    container_name: travel-milvus
+
+    command: ["milvus", "run", "standalone"]
+
+    environment:
+      ETCD_ENDPOINTS: etcd:2379                      # 容器名:端口，走 compose 内部网络
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY_ID: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+
+    volumes:
+      - milvus_data:/var/lib/milvus
+
+    depends_on:
+      etcd:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 90s          # 首次启动要建内部集合，给 90 秒宽限
+
+    restart: unless-stopped
+
+
+# ──────────────────────────────────────────────────────────────────
+# 命名卷声明（上面的 mysql_data 必须在这里登记一次）
+# 实际数据落在 docker 管理的目录里，不在项目文件夹内，因此也不会进 git。
+# ──────────────────────────────────────────────────────────────────
+volumes:
+  mysql_data:
+  etcd_data:
+  minio_data:
+  milvus_data:

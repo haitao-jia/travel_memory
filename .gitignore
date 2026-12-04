@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# 虚拟环境
+.venv/
+venv/
+
+# 环境变量（含密钥，不提交）
+.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 日志
+logs/
+
+# 模型缓存
+models/
+
+# 数据
+*.db
+*.sqlite3
+
+# Docker
+docker/milvus/
+docker/minio/
+docker/mysql/

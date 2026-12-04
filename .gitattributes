@@ -1,0 +1,12 @@
+# 统一换行：仓库里一律存 LF，Windows 检出时不再转 CRLF（消除 add 时的警告）
+* text=auto eol=lf
+
+# 明确二进制，避免 git 尝试做文本 diff / 换行转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

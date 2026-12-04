@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · 旅行档案</title>
+<style>
+  /* 配色跟档案页同一套：白纸、近黑的字、很淡的灰线 */
+  :root {
+    --ink: #191918; --ink-2: #5c5b57; --ink-3: #9b9a97;
+    --line: #e9e9e7; --block: #f7f7f5; --accent: #2f4f8f;
+    --danger: #b8452f;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(120% 90% at 50% 0%, #fbfaf7 0%, #f4f2ec 60%, #efece4 100%);
+    color: var(--ink); padding: 24px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  }
+
+  .card {
+    width: 100%; max-width: 380px; background: #fff;
+    border: 1px solid var(--line); border-radius: 16px;
+    padding: 30px 28px 26px;
+    box-shadow: 0 18px 50px rgba(60, 52, 36, .10);
+  }
+
+  .eyebrow { font-size: 9.5px; letter-spacing: 2.4px; color: var(--ink-3); text-transform: uppercase; }
+  h1 { margin: 6px 0 4px; font-size: 25px; letter-spacing: .5px; }
+  .sub { margin: 0 0 22px; font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+
+  /* 登录 / 注册 两个 tab：一个下划线在底下滑来滑去，不做动画，省事也够清楚 */
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  .tab {
+    flex: 1; border: 0; background: none; cursor: pointer; font-family: inherit;
+    font-size: 13px; color: var(--ink-3); padding: 9px 0 11px;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+
+  label { display: block; font-size: 11.5px; color: var(--ink-2); margin: 0 0 6px; }
+  input {
+    width: 100%; font-family: inherit; font-size: 14px; color: var(--ink);
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px;
+    background: var(--block); outline: none;
+    transition: border-color .16s, background .16s;
+  }
+  input:focus { border-color: #cfcbc0; background: #fff; }
+  .field { margin-bottom: 14px; }
+
+  button.primary {
+    width: 100%; margin-top: 6px; padding: 11px 0; border: 0; border-radius: 9px;
+    background: var(--accent); color: #fff; font-family: inherit;
+    font-size: 13.5px; letter-spacing: .5px; cursor: pointer;
+  }
+  button.primary:disabled { opacity: .55; cursor: default; }
+
+  .msg { min-height: 18px; margin: 12px 0 0; font-size: 12px; color: var(--danger); line-height: 1.5; }
+  .hint { margin: 14px 0 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.65; }
+  .hint b { color: var(--ink-2); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="eyebrow">Travel Journal</div>
+  <h1 id="title">登录</h1>
+  <p class="sub" id="sub">用自己的名字和密码，进自己的足迹本。</p>
+
+  <div class="tabs">
+    <button type="button" class="tab on" data-mode="login">登录</button>
+    <button type="button" class="tab" data-mode="register">注册</button>
+  </div>
+
+  <div class="field">
+    <label for="name">名字</label>
+    <input id="name" autocomplete="username" placeholder="比如：我 / 阿海" maxlength="50">
+  </div>
+  <div class="field">
+    <label for="password">密码</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="6–128 位" maxlength="128">
+  </div>
+
+  <button type="button" class="primary" id="submit">登录</button>
+  <p class="msg" id="msg"></p>
+
+  <p class="hint" id="hint"></p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const API = '/api/v1/users';
+  const $ = function (id) { return document.getElementById(id); };
+
+  // 注册和登录只差一个地址、几句文案；用一个变量记住当前模式
+  let mode = 'login';
+
+  const COPY = {
+    login: {
+      title: '登录',
+      sub: '用自己的名字和密码，进自己的足迹本。',
+      button: '登录',
+      hint: '第一次用？切到「注册」。名字已经用过但还没密码的老档案（比如「我」）也走注册——注册会把这段密码设给它，数据一条不丢。'
+    },
+    register: {
+      title: '注册',
+      sub: '起个名字、设个密码，就有一本属于自己的足迹本。',
+      button: '注册并进入',
+      hint: '名字已经注册过（设过密码）会提示换一个；「我」这类老档案注册一次 = 认领，原来的行程和游迹都还在。'
+    }
+  };
+
+  // 从登录页跳出去时要回原来那一页：login.html?next=/ui/plan_detail.html%23trip%3D5
+  const next = new URLSearchParams(location.search).get('next');
+
+  function paint() {
+    const c = COPY[mode];
+    $('title').textContent = c.title;
+    $('sub').textContent = c.sub;
+    $('submit').textContent = c.button;
+    $('hint').innerHTML = c.hint;
+    document.querySelectorAll('.tab').forEach(function (t) {
+      t.classList.toggle('on', t.getAttribute('data-mode') === mode);
+    });
+    $('password').setAttribute('autocomplete', mode === 'login' ? 'current-password' : 'new-password');
+    $('msg').textContent = '';
+  }
+
+  document.querySelectorAll('.tab').forEach(function (t) {
+    t.addEventListener('click', function () {
+      mode = t.getAttribute('data-mode');
+      paint();
+      $('name').focus();
+    });
+  });
+
+  async function submit() {
+    const name = $('name').value.trim();
+    const password = $('password').value;
+    const msg = $('msg');
+    msg.textContent = '';
+
+    if (!name) { msg.textContent = '先填名字'; $('name').focus(); return; }
+    if (password.length < 6) { msg.textContent = '密码至少 6 位'; $('password').focus(); return; }
+
+    $('submit').disabled = true;
+    try {
+      const r = await fetch(API + '/' + (mode === 'login' ? 'login' : 'register'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name, password: password })
+      });
+      const body = await r.json().catch(function () { return {}; });
+      if (!r.ok) {
+        // 后端错误码不用翻译成新话，它本来就是给人看的（401 名字或密码不对 / 400 名字注册过了）
+        msg.textContent = body.detail || ('没成功，HTTP ' + r.status);
+        return;
+      }
+      // 登录/注册成功：cookie 已经在响应里写好了，回档案页（或者回原来那一页）
+      location.replace(next || '/ui/travel_book.html');
+    } catch (e) {
+      msg.textContent = '没连上后端，服务起了吗？';
+    } finally {
+      $('submit').disabled = false;
+    }
+  }
+
+  $('submit').addEventListener('click', submit);
+  // 回车直接提交，别逼人去找按钮
+  ['name', 'password'].forEach(function (id) {
+    $(id).addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') submit();
+    });
+  });
+
+  paint();
+  $('name').focus();
+})();
+</script>
+
+</body>
+</html>

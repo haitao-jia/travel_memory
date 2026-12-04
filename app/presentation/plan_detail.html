@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行程打卡 · 旅行档案</title>
+<style>
+  /* 页面定位：travel_book 点进来只干两件事 —— 看清这一版怎么走、逐个打卡。
+     不放表单、不放编辑，所以这里只做"读到哪、走到哪"的呈现。
+     视觉跟着主页（旅行档案）走：米白纸底、白卡片、淡彩标签、暖色细边，
+     地图也压成同一张纸上的色调，别做成一屏冷灰的 GIS 图。 */
+  :root {
+    --ink: #191918;
+    --ink-2: #5c5b57;
+    --ink-3: #9b9a97;
+    --line: #e9e9e7;
+    --warm-line: #e6e1d6;
+    --block: #f7f7f5;
+    --paper: #ffffff;
+    --paper-warm: #faf8f4;
+    --green: #226a45;
+    --green-soft: #eaf4ee;
+    --blue: #22539e;
+    --orange: #93560c;
+    --pink: #a52748;
+    --purple: #6b3fa0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--ink);
+    /* 和主页同一块纸：米白底 + 两团极淡的暖光，滚动时也不跟着动 */
+    background-color: var(--paper-warm);
+    background-image:
+      radial-gradient(1100px 620px at 14% -10%, rgba(214, 196, 168, .30) 0%, rgba(250, 248, 244, 0) 62%),
+      radial-gradient(900px 520px at 86% 2%, rgba(206, 216, 214, .26) 0%, rgba(250, 248, 244, 0) 58%);
+    background-attachment: fixed;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    font-size: 14px; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 20px 20px 70px; }
+
+  /* ── 顶部：主页那种"细边白胶囊"，不抢正文 ── */
+  .topbar { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+  .back, .topbar .edit-link {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; text-decoration: none; padding: 4px 12px;
+    border-radius: 99px; border: 1px solid var(--warm-line);
+    background: rgba(255, 255, 255, .8); color: var(--ink-2);
+    transition: background .16s, border-color .16s, color .16s;
+  }
+  .back:hover { background: #fff; border-color: #d2cfc4; color: var(--ink); }
+  .topbar .spacer { flex: 1; }
+  /* 编辑入口只在没结束的版本上出现，用淡绿标签而不是按钮，配角位置 */
+  .topbar .edit-link { background: var(--green-soft); border-color: transparent; color: var(--green); }
+  .topbar .edit-link:hover { background: #e1efe6; border-color: #c9dcd0; }
+
+  /* ── 标题区：小字距 kicker + 城市名 + 一行元信息，和主页侧栏头同一套层级 ── */
+  .title-row { margin: 0 0 18px; }
+  .title-row .kicker {
+    font-size: 9.5px; letter-spacing: 2.4px; text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .title-row h1 {
+    font-size: 27px; font-weight: 700; letter-spacing: .5px;
+    margin: 3px 0 5px; display: flex; align-items: center; gap: 10px;
+  }
+  .title-row .sub { font-size: 12.5px; color: var(--ink-2); letter-spacing: .4px; }
+  .badge {
+    font-size: 11px; line-height: 1.5; padding: 1px 8px; border-radius: 99px;
+    font-weight: 400; white-space: nowrap;
+  }
+  .badge.draft { background: #fdf3d9; color: #8a6d1f; }
+  .badge.confirmed { background: #e7f4ea; color: #1f6f43; }
+  .badge.ongoing { background: #e8f0fc; color: #1f5aa8; }
+  .badge.past { background: #f1f1ef; color: #6b6b67; }
+
+  /* ── 大框：把"打卡进度 + 路线 + 每天安排"圈成一个整体 ── */
+  /* 浅灰面板装白卡，跟主页的分区块一个路数；白卡之间留 10px，别拼成一整块 */
+  .panel {
+    background: var(--block); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px; margin-bottom: 16px;
+  }
+  .panel .progress-card,
+  .panel .route-card,
+  .panel .day {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
+  }
+  .panel .progress-card { margin-bottom: 10px; padding: 13px 16px 15px; }
+  .panel .day { margin-bottom: 10px; }
+  .panel .day:last-child { margin-bottom: 0; }
+
+  /* ── 打卡进度：大数字 + 一条细线，跟主页那座城的大数字同一个排版 ── */
+  .prog-h {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11.5px; font-weight: 600; color: var(--ink-2);
+  }
+  .prog-h .ico { width: 15px; height: 15px; opacity: .55; flex: 0 0 auto; }
+  .prog-h .pct { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--ink-3); }
+  .prog-num { display: flex; align-items: baseline; gap: 6px; margin: 5px 0 10px; }
+  .prog-num b { font-size: 30px; line-height: 1; font-weight: 700; letter-spacing: -.5px; }
+  .prog-num span { font-size: 11.5px; color: var(--ink-3); }
+  .bar { height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .bar i {
+    display: block; height: 100%; width: 0%; border-radius: 3px;
+    background: linear-gradient(90deg, #6fa98a, var(--green));
+    transition: width .45s ease;
+  }
+
+  /* ── 逐日：每天的序号色跟地图上的第 N 天一致，颜色本身就是索引 ── */
+  .days .day:nth-child(1) { --dc: var(--blue); }
+  .days .day:nth-child(2) { --dc: var(--green); }
+  .days .day:nth-child(3) { --dc: var(--orange); }
+  .days .day:nth-child(4) { --dc: var(--pink); }
+  .days .day:nth-child(5) { --dc: var(--purple); }
+  .days .day:nth-child(6) { --dc: #3d7d7a; }
+  .days .day:nth-child(7) { --dc: #86643b; }
+  .days .day:nth-child(8) { --dc: #8a4b2b; }
+
+  .day { overflow: hidden; }
+  .day-head {
+    display: flex; align-items: center; gap: 9px;
+    padding: 11px 14px; background: var(--paper);
+    border-bottom: 1px solid var(--line);
+    cursor: pointer; user-select: none;
+  }
+  .day-head .d {
+    font-size: 11.5px; font-weight: 700; line-height: 1.6; padding: 0 8px; border-radius: 99px;
+    background: color-mix(in srgb, var(--dc, #4a4235) 12%, #fff);
+    color: var(--dc, #4a4235);
+  }
+  .day-head .date { font-size: 12.5px; color: var(--ink-2); }
+  .day-head .n { margin-left: auto; font-size: 11px; color: var(--ink-3); }
+
+  /* 折叠箭头：朝下 = 展开；收起时转 -90° 变成朝右。
+     为什么用 ▾ 字符而不是 SVG：它跟这一页其它标记（✓、→）同一套语言，
+     而且只要一行 transition 就能转，不用管图标尺寸。 */
+  .day-head .chev {
+    flex: 0 0 auto; font-size: 12.5px; line-height: 1; color: var(--ink-3);
+    transition: transform .2s ease;
+  }
+  .day:not(.open) .day-head .chev { transform: rotate(-90deg); }
+  /* 收起时头部下面不该留分隔线（下面已经没有内容了） */
+  .day:not(.open) .day-head { border-bottom-color: transparent; }
+  .day .day-body { display: none; }
+  .day.open .day-body { display: block; }
+  /* 当天说明：左边一条淡色竖线，颜色还是这一天的色，读起来像页边批注 */
+  .day-note {
+    padding: 9px 14px; font-size: 12px; color: var(--ink-3); line-height: 1.7;
+    background: #fbfaf6; border-bottom: 1px solid #f1efe8;
+    border-left: 3px solid color-mix(in srgb, var(--dc, #4a4235) 45%, #fff);
+  }
+
+  .spot {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px; border-bottom: 1px solid #f2f2f0;
+    transition: background .2s, opacity .2s;
+  }
+  .spot:last-child { border-bottom: 0; }
+  .spot .idx {
+    flex: 0 0 auto; width: 21px; height: 21px; border-radius: 50%;
+    background: color-mix(in srgb, var(--dc, #4a4235) 10%, #fff);
+    color: var(--dc, #4a4235);
+    font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .spot .main { flex: 1; min-width: 0; }
+  .spot .name { font-size: 14px; font-weight: 600; }
+  .spot .meta { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+  /* 淡彩标签：主页那套"分类用颜色说话"，正文里用最轻的一档 */
+  .spot .tag {
+    font-size: 10.5px; line-height: 1.6; padding: 0 6px; border-radius: 3px; margin-left: 5px;
+    background: #f4f1e8; color: #776f5f; font-weight: 400;
+  }
+
+  /* ── 路线地图：整页最像"一张纸上的地图"的一块 ── */
+  /* 底色用暖纸、边框暖灰、外圈一层柔投影；地图贴到卡的左右边缘，
+     上下留给标题和图例，读起来是一张压在图册里的地图，而不是一个控件 */
+  .panel .route-card {
+    padding: 0; overflow: hidden; margin-bottom: 10px;
+    background: linear-gradient(180deg, #faf8f3 0%, #f3f0e7 100%);
+    border-color: var(--warm-line);
+    box-shadow: 0 16px 40px -30px rgba(58, 50, 36, .35);
+  }
+  .route-card .map-head {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
+    padding: 12px 15px 9px; font-size: 12.5px; font-weight: 600; color: var(--ink);
+  }
+  .route-card .map-sub { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--ink-3); }
+  /* 地图缩进一圈：暖底上放一张圆角、细边的小地图，像贴在卡上的一张图，
+     四边留白对称，比贴边好收口（瓦片在分数级缩放下本来也铺不满边角） */
+  #pd-map {
+    height: 330px; margin: 0 12px; border-radius: 9px; overflow: hidden;
+    border: 1px solid #e9e3d5; background: #f6f3ea;
+  }
+  /* 高德只有浅色瓦片，就顺着它的浅：压饱和、添一层米色，
+     让底图和整页纸面是同一个调子（和主页那张地图一个参数） */
+  #pd-map .leaflet-tile-pane { filter: saturate(.36) sepia(.26) brightness(1.04) contrast(.96); }
+  #pd-map.map-fallback {
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12.5px; color: var(--ink-3);
+  }
+  /* 图例：一排白色小胶囊，接在暖底上，不抢地图 */
+  .route-card .map-legend {
+    display: flex; flex-wrap: wrap; gap: 5px;
+    padding: 10px 14px 12px; font-size: 11px; color: var(--ink-2);
+    border-top: 1px solid #efeade;
+  }
+  .route-card .map-legend span {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: rgba(255, 255, 255, .86); border: 1px solid #e9e3d5;
+    border-radius: 99px; padding: 2px 9px;
+  }
+  .route-card .map-legend .dot {
+    width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto;
+  }
+  /* Leaflet 的 divIcon 默认带白方块，清掉只留我们的圆点 */
+  .route-pin { background: transparent; border: 0; }
+  .route-pin span {
+    display: flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%; color: #fff;
+    font-size: 11.5px; font-weight: 700; line-height: 1;
+    border: 1.5px solid rgba(255, 255, 255, .95);
+    box-shadow: 0 3px 8px -2px rgba(58, 50, 36, .5);
+  }
+  /* 控件也按主页的白胶囊改：细边、圆角、悬停变纯白 */
+  #pd-map .leaflet-control-zoom {
+    margin: 12px; border: 1px solid #e2dccd; border-radius: 9px; overflow: hidden;
+    box-shadow: 0 8px 18px -12px rgba(58, 50, 36, .6);
+  }
+  #pd-map .leaflet-control-zoom a {
+    width: 28px; height: 27px; line-height: 27px; font-size: 15px;
+    color: var(--ink-2); background: rgba(255, 255, 255, .94);
+    border-bottom: 1px solid #efeadf;
+  }
+  #pd-map .leaflet-control-zoom a:last-child { border-bottom: 0; }
+  #pd-map .leaflet-control-zoom a:hover { background: #fff; color: var(--ink); }
+  #pd-map .leaflet-control-attribution {
+    background: rgba(255, 255, 255, .82); color: #a5a29a; font-size: 10px;
+    border-radius: 4px; padding: 1px 5px;
+  }
+  .leaflet-container { font-family: inherit; background: #f6f3ea; }
+  #pd-map .leaflet-popup-content-wrapper {
+    border-radius: 9px; border: 1px solid var(--warm-line); background: #fffdf8;
+    box-shadow: 0 12px 26px -18px rgba(58, 50, 36, .7);
+  }
+  #pd-map .leaflet-popup-tip { background: #fffdf8; }
+  #pd-map .leaflet-popup-content { margin: 9px 12px; font-size: 12px; line-height: 1.65; }
+  #pd-map .leaflet-popup-content b { font-size: 13px; }
+
+  /* 打卡按钮：未打卡是描边胶囊，打卡后整颗变绿 + 名字划掉 */
+  .check {
+    flex: 0 0 auto; cursor: pointer; font-family: inherit;
+    border: 1px solid #ddd8cc; background: var(--paper); color: var(--ink-2);
+    border-radius: 99px; padding: 4px 13px; font-size: 12px;
+    transition: all .18s;
+    min-width: 76px; text-align: center;
+  }
+  .check:hover { border-color: var(--green); color: var(--green); background: #f4fbf6; }
+  .check:active { transform: scale(.97); }
+  .check:disabled { opacity: .55; cursor: default; }
+
+  .spot.done { background: #fbfdfb; }
+  .spot.done .name { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .spot.done .meta { opacity: .6; }
+  .spot.done .idx { background: var(--green-soft); color: var(--green); }
+  .spot.done .check {
+    background: var(--green); border-color: var(--green); color: #fff; font-weight: 600;
+  }
+
+  /* 全部打完的那条收尾 */
+  .finish {
+    display: none; margin: 4px 0 10px; padding: 12px 16px;
+    border-radius: 10px; background: var(--green-soft); color: var(--green);
+    font-size: 12.5px; font-weight: 600; text-align: center;
+  }
+  .finish.on { display: block; }
+
+  /* ── 游迹：这一版的日记框 ── */
+  .journal { background: var(--paper); padding: 0; overflow: hidden; }
+  .j-head {
+    display: flex; align-items: center; gap: 9px;
+    padding: 13px 16px; border-bottom: 1px solid var(--line);
+  }
+  /* 日记的标题用衬线，跟主页那句引言是同一套"纸上的字" */
+  .j-head h2 {
+    font-size: 16px; margin: 0; letter-spacing: 2px; font-weight: 700;
+    font-family: Georgia, 'Songti SC', serif;
+  }
+  .j-head .j-sub { font-size: 11.5px; color: var(--ink-3); }
+  .j-add {
+    margin-left: auto; cursor: pointer; font-family: inherit;
+    font-size: 12px; padding: 4px 12px; border-radius: 99px;
+    border: 1px solid #ddd8cc; background: var(--paper); color: var(--ink-2);
+    transition: background .16s, border-color .16s, color .16s;
+  }
+  .j-add:hover { border-color: var(--green); color: var(--green); background: #f4fbf6; }
+  .j-empty { padding: 20px 16px 22px; font-size: 12.5px; color: var(--ink-3); line-height: 1.8; }
+  /* 条目里那串只读星星（同样只有星，没有数字） */
+  .j-stars { letter-spacing: 1px; }
+  .j-stars i { font-style: normal; color: #d9d5c8; }
+  .j-stars i.on { color: #e2a53c; }
+
+  /* ── 游迹卡片：一排横着翻 ── */
+  .j-cards {
+    display: flex; gap: 11px; overflow-x: auto;
+    padding: 14px 16px 16px; scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+  }
+  .j-cards::-webkit-scrollbar { height: 5px; }
+  .j-cards::-webkit-scrollbar-thumb { background: #e4e3de; border-radius: 3px; }
+  .j-card {
+    flex: 0 0 186px; scroll-snap-align: start; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    background: var(--paper); transition: transform .16s, box-shadow .16s, border-color .16s;
+  }
+  .j-card:hover {
+    transform: translateY(-2px); border-color: #dcdcda;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .09);
+  }
+  .j-cover { position: relative; height: 128px; background: var(--block); overflow: hidden; }
+  .j-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .j-cover .j-count {
+    position: absolute; right: 8px; bottom: 8px; font-size: 10px;
+    padding: 2px 7px; border-radius: 99px; background: rgba(20, 20, 18, .55);
+    color: #fff; letter-spacing: .3px;
+  }
+  /* 没有照片的那一条：一块渐变 + 一个引号，当随笔的封面 */
+  .j-cover-fb {
+    height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2px;
+  }
+  .j-cover-fb .q {
+    font-family: Georgia, 'Songti SC', serif; font-size: 30px; line-height: 1;
+    color: rgba(255, 255, 255, .5);
+  }
+  .j-cover-fb .w { font-size: 10.5px; letter-spacing: 3px; color: rgba(255, 255, 255, .88); }
+  .j-info { padding: 9px 11px 11px; }
+  .j-place { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; }
+  .j-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .j-tags { display: flex; gap: 5px; margin-top: 7px; flex-wrap: wrap; }
+  .j-tags span {
+    font-size: 10px; line-height: 1.55; padding: 1px 7px; border-radius: 3px;
+    background: var(--green-soft); color: var(--green);
+  }
+  .j-foot-row { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+  .j-foot-row .j-stars { margin-top: 0; font-size: 12px; }
+  .j-del {
+    margin-left: auto; flex: 0 0 auto; border: 0; background: none; cursor: pointer;
+    font-family: inherit; font-size: 11px; line-height: 1.2; color: #bfbbb1;
+    padding: 2px 5px; border-radius: 5px;
+  }
+  .j-del:hover { color: #b8452f; background: #fdf1ee; }
+
+  /* 读不到 / 参数不对时的那一块：白卡一张，别在纸面上留个灰洞 */
+  .empty, .error {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+    padding: 34px 20px; text-align: center;
+    color: var(--ink-2); font-size: 13.5px;
+  }
+  .empty a, .error a { color: var(--ink); }
+
+  .foot {
+    margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line);
+    font-size: 11.5px; color: var(--ink-3); line-height: 1.9;
+  }
+
+  /* 打卡没存上时的提示条：底部浮一下，3 秒后自己收走 */
+  #toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(8px);
+    max-width: 80vw; padding: 9px 15px; border-radius: 9px;
+    background: #2b2b29; color: #fff; font-size: 13px; line-height: 1.5;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 30;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 620px) {
+    .wrap { padding: 14px 14px 60px; }
+    .title-row h1 { font-size: 22px; }
+    #pd-map { height: 270px; }
+    /* 窄屏不挂缩放按钮：手指本来就能捏合，两个按钮只会压住第 1、2 站 */
+    #pd-map .leaflet-control-zoom { display: none; }
+    /* 窄屏一行放不下标题和那句说明，说明换到第二行，别被右边裁掉 */
+    .route-card .map-sub { flex: 1 1 100%; margin-left: 0; }
+    .spot { flex-wrap: wrap; }
+    .check { min-width: 68px; }
+  }
+</style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" href="/ui/travel_book.html">← 返回档案</a>
+    <span class="spacer"></span>
+    <a class="edit-link" id="edit-link" href="#" style="display:none">编辑这一版</a>
+  </div>
+
+  <div id="app">
+    <div class="empty">正在读取行程…</div>
+  </div>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/ui/common.js"></script>
+<script src="/ui/auth.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var tripId = 0;
+  var trip = null;
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmtDate(s) { return s ? String(s).slice(0, 10) : ''; }
+
+  function dayDiff(a, b) {
+    return Math.round(
+      (new Date(a + 'T00:00:00').getTime() - new Date(b + 'T00:00:00').getTime()) / 86400000
+    );
+  }
+
+  function spanText(start, end) {
+    var n = dayDiff(end, start) + 1;
+    if (!(n > 0)) return '';
+    return n === 1 ? '1 天' : n + ' 天 ' + (n - 1) + ' 夜';
+  }
+
+  // ── 打卡状态：读库里的 spots.checked_at，不再存 localStorage ──
+  // 一个景点"打没打过"的唯一真相在数据库：这一列非空 = 打过，值是打卡那一刻。
+  // 页面只读 TripOut 里的 checked_at，点击时 POST /api/v1/trips/{id}/checkin，
+  // 后端 UPDATE 一列再返回整份行程。换设备、换浏览器，勾都还在。
+  // 为什么不做乐观更新之外的缓存：缓存一旦比库新，页面就会显示一个"其实没存上"的勾。
+
+  // 提示条统一用 common.js 的 window.toast（底部那条，3.2 秒改 2.6 秒，不再各页一份）
+  var toast = window.toast;
+  var nowLocal = window.nowLocal;
+
+  // ── 渲染 ──
+  function spotRow(dayNo, i, s) {
+    var on = !!s.checked_at;   // 后端给的时间戳就是"打过了"
+    var meta = [];
+    if (s.duration_minutes) meta.push(Math.round(s.duration_minutes / 60 * 10) / 10 + ' 小时');
+    if (s.ticket_price > 0) meta.push('¥' + s.ticket_price); else meta.push('免费');
+
+    return '<div class="spot' + (on ? ' done' : '') + '" data-day="' + dayNo + '" data-idx="' + i +
+      '" data-checked="' + (on ? '1' : '0') + '">' +
+      '<span class="idx">' + (i + 1) + '</span>' +
+      '<div class="main">' +
+      '<div class="name">' + esc(s.name) +
+      (s.category ? '<span class="tag">' + esc(s.category) + '</span>' : '') + '</div>' +
+      '<div class="meta">' + esc(meta.join(' · ')) + '</div>' +
+      '</div>' +
+      '<button type="button" class="check">' + (on ? '✓ 已打卡' : '打卡') + '</button>' +
+      '</div>';
+  }
+
+  // ── 路线地图：这一版怎么走 ──
+  // 坐标用 spots.lat/lng（高德 POI 的 GCJ-02），底图也用高德，两者对得上。
+  // 这一页只画不点：加点、删点、改顺序都在完整规划页做。
+  var routeMap = null;
+  var DAY_COLORS = ['#22539e', '#226a45', '#93560c', '#a52748', '#6b3fa0', '#3d7d7a', '#86643b', '#8a4b2b'];
+
+  function drawRoute(t) {
+    var el = $('pd-map');
+    if (!el) return;
+    if (routeMap) { try { routeMap.remove(); } catch (e) { /* 已被替换掉就算了 */ } routeMap = null; }
+    if (typeof L === 'undefined') {
+      el.className = 'map-fallback';
+      el.textContent = '地图组件没加载出来（unpkg 不通），下面的逐日安排不受影响';
+      return;
+    }
+
+    // zoomSnap 用整数级：分数级缩放下瓦片会缩放，容器边缘容易露出一条底色缝；
+    // 缩放按钮放右上角，跟主页那张地图的按钮位置对齐
+    routeMap = L.map(el, {
+      zoomControl: false, scrollWheelZoom: true, zoomSnap: 1, zoomDelta: 1, minZoom: 3
+    });
+    L.control.zoom({ position: 'topright' }).addTo(routeMap);
+    L.tileLayer(window.AMAP_TILE, {
+      subdomains: ['1', '2', '3', '4'], maxZoom: 18, attribution: '底图 © 高德地图'
+    }).addTo(routeMap);
+
+    var bounds = [];
+    var legend = [];
+    (t.days || []).forEach(function (d, di) {
+      var color = DAY_COLORS[di % DAY_COLORS.length];
+      var pts = [];
+      (d.spots || []).forEach(function (s, si) {
+        if (!s.lat || !s.lng) return;   // 0,0 是"没坐标"，不能画上去
+        var ll = [s.lat, s.lng];
+        pts.push(ll);
+        bounds.push(ll);
+        L.marker(ll, {
+          icon: L.divIcon({
+            className: 'route-pin',
+            html: '<span style="background:' + color + '">' + (si + 1) + '</span>',
+            iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -14]
+          }),
+          title: s.name
+        })
+          .bindPopup('<b>' + esc(s.name) + '</b><br>第 ' + d.day_number + ' 天 · 第 ' + (si + 1) + ' 站')
+          .addTo(routeMap);
+      });
+      if (pts.length > 1) {
+        L.polyline(pts, { color: color, weight: 3, opacity: .85, dashArray: '7 7' }).addTo(routeMap);
+      }
+      if (pts.length) {
+        legend.push('<span><span class="dot" style="background:' + color + '"></span>第 ' +
+          d.day_number + ' 天 · ' + pts.length + ' 点</span>');
+      }
+    });
+
+    if (!bounds.length) {
+      el.className = 'map-fallback';
+      el.textContent = '这一版还没有带坐标的景点';
+      return;
+    }
+
+    var box = L.latLngBounds(bounds);
+    if (bounds.length > 1) box = box.pad(.05);
+    var applyView = function () { routeMap.fitBounds(box, { animate: false, maxZoom: 15 }); };
+    applyView();
+
+    var legendEl = $('pd-map-legend');
+    if (legendEl) legendEl.innerHTML = legend.join('');
+
+    // 容器刚插进 DOM 时尺寸可能还没算好，量一次再校正，否则只画左上角一小块
+    setTimeout(function () {
+      if (!routeMap) return;
+      routeMap.invalidateSize();
+      applyView();
+    }, 0);
+  }
+
+  function render(t) {
+    tripId = t.trip_id;
+    trip = t;
+
+    var days = t.days || [];
+    var total = 0;
+    days.forEach(function (d) {
+      (d.spots || []).forEach(function (s) {
+        total += 1;
+      });
+    });
+
+    var today = (function () {
+      var d = new Date();
+      return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0')].join('-');
+    })();
+
+    var stateText = '';
+    var stateCls = '';
+    if (t.end_date && t.end_date < today) { stateText = '已结束'; stateCls = 'past'; }
+    else if (t.start_date && t.start_date > today) { stateText = '待出发'; stateCls = 'ongoing'; }
+    else { stateText = '进行中'; stateCls = 'ongoing'; }
+    // 确认过的版本用绿标；已经结束的那一版一律灰标 —— 归档状态比"确没确认"更该先说
+    if (t.confirmed_at && stateCls !== 'past') stateCls = 'confirmed';
+
+    // 编辑入口只给没结束的版本：结束的那版归档只读，点过去也没得改
+    var ended = !!(t.end_date && t.end_date < today);
+    var editEl = $('edit-link');
+    if (editEl) {
+      editEl.href = '/ui/layout_preview.html#trip=' + tripId;
+      editEl.style.display = ended ? 'none' : 'inline-block';
+    }
+
+    var dayHtml = days.map(function (d, di) {
+      var spots = d.spots || [];
+      var n = spots.length;
+      var doneCount = spots.filter(function (s) { return !!s.checked_at; }).length;
+      // 第 1 天默认展开，其余收起：点进来先看到"第一天怎么走"，
+      // 后面几天想看再点开，不用一路滚到底。
+      var open = di === 0;
+      return '<div class="day' + (open ? ' open' : '') + '" data-day="' + d.day_number + '">' +
+        '<div class="day-head">' +
+        '<span class="d">D' + d.day_number + '</span>' +
+        '<span class="date">' + esc(fmtDate(d.date)) + '</span>' +
+        // 收起后这一行就是唯一的进度来源，所以打卡数直接写在这里
+        '<span class="n">' + n + ' 个景点' + (doneCount ? ' · 已打卡 ' + doneCount : '') + '</span>' +
+        '<span class="chev">▾</span>' +
+        '</div>' +
+        '<div class="day-body">' +
+        (d.note ? '<div class="day-note">' + esc(d.note) + '</div>' : '') +
+        spots.map(function (s, i) { return spotRow(d.day_number, i, s); }).join('') +
+        '</div>' +
+        '</div>';
+    }).join('');
+
+    $('app').innerHTML =
+      '<div class="title-row">' +
+      '<div class="kicker">Travel Journal · 行程打卡</div>' +
+      '<h1>' + esc(t.destination) +
+      '<span class="badge ' + stateCls + '">' + stateText + '</span></h1>' +
+      '<div class="sub">' + esc(fmtDate(t.start_date)) + ' → ' + esc(fmtDate(t.end_date)) +
+      ' · ' + esc(spanText(t.start_date, t.end_date)) + ' · ' + total + ' 个景点' +
+      '</div></div>' +
+
+      '<div class="panel">' +
+      '<div class="progress-card">' +
+      '<div class="prog-h"><span class="ico"><svg viewBox="0 0 16 16" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.4"><path d="M2.2 12.6l3.4-4.2 2.8 2.2 4.6-6"/>' +
+      '<path d="M10.6 4.6h2.9v2.9"/></svg></span>打卡进度' +
+      '<span class="pct" id="done-pct">0%</span></div>' +
+      '<div class="prog-num"><b id="done-n">0</b><span>/ ' + total + ' 个景点</span></div>' +
+      '<div class="bar"><i id="bar-fill"></i></div>' +
+      '</div>' +
+
+      // 路线地图：三卡之外单独一张，让"这一版怎么走"先于文字看到
+      '<div class="route-card">' +
+      '<div class="map-head">路线地图' +
+      '<span class="map-sub">虚线是游览顺序，不是导航路线</span></div>' +
+      '<div id="pd-map"></div>' +
+      '<div class="map-legend" id="pd-map-legend"></div>' +
+      '</div>' +
+
+      '<div class="finish" id="finish">🎉 这一版全部走完了，可以回档案里看看了。</div>' +
+      '<div class="days">' + dayHtml + '</div>' +
+      '</div>' +
+
+      // 游迹：这一版的日记。列表由 renderJournal() 填；「记一条」跳独立页写
+      '<div class="panel journal" id="journal">' +
+      '<div class="j-head">' +
+      '<h2>游迹</h2>' +
+      '<span class="j-sub">这一版的随手记</span>' +
+      '<button type="button" class="j-add" id="j-add">＋ 记一条</button>' +
+      '</div>' +
+      '<div id="j-body"></div>' +
+      '</div>';
+
+    $('foot').innerHTML = '打卡记录已经存进数据库（spots.checked_at），换设备、换浏览器都还在；' +
+      '再点一次就是取消。行程本身以数据库为准，刷新会重新读一次。' +
+      '「游迹」也存进数据库了（diary_entries），删一条是真删库里的那一行；' +
+      '照片在照片库（MinIO 私有桶），条目里只留一个编号。';
+
+    drawRoute(t);
+    updateProgress();
+    renderJournal();
+  }
+
+  function updateProgress() {
+    var all = document.querySelectorAll('.spot');
+    var done = document.querySelectorAll('.spot.done');
+    var pct = all.length ? Math.round(done.length / all.length * 100) : 0;
+    if ($('done-n')) $('done-n').textContent = done.length;
+    if ($('done-pct')) $('done-pct').textContent = pct + '%';
+    if ($('bar-fill')) $('bar-fill').style.width = pct + '%';
+    var f = $('finish');
+    if (f) f.className = (all.length && done.length === all.length) ? 'finish on' : 'finish';
+    refreshDayHeads();
+  }
+
+  // 天数头部那句"3 个景点 · 已打卡 1"：收起状态下它是唯一的进度线索，
+  // 所以每次打卡变化都要跟着刷新，不能只在初次渲染时算一遍。
+  function refreshDayHeads() {
+    Array.prototype.forEach.call(document.querySelectorAll('.day'), function (day) {
+      var rows = day.querySelectorAll('.spot');
+      var done = day.querySelectorAll('.spot.done');
+      var n = day.querySelector('.day-head .n');
+      if (n) {
+        n.textContent = rows.length + ' 个景点' + (done.length ? ' · 已打卡 ' + done.length : '');
+      }
+    });
+  }
+
+  // 点景点那一行里的按钮：打卡 / 取消打卡，直接写库。
+  // 顺序：先把界面改成目标态（点下去立刻有反应）→ POST → 失败就按原态回滚。
+  // 成功后不再整页重绘：乐观的那一版和返回结果一致，重绘反而会把滚动位置弹走。
+  function paintRow(row, btn, on) {
+    row.classList.toggle('done', on);
+    row.setAttribute('data-checked', on ? '1' : '0');
+    btn.textContent = on ? '✓ 已打卡' : '打卡';
+    updateProgress();
+  }
+
+  // ── 游迹（日记）：这一版的随手记 ──
+  // 写这一条的动作在独立页 journal_edit.html（那边有更宽的书写区、地图选点、照片上传），
+  // 这一页只负责从数据库里读回来、按时间倒序列出来。
+  // 存在哪：diary_entries / diary_photos 两张表（换浏览器、换设备都还在）；
+  // 照片字节在 MinIO 私有桶，条目里只留 key，图片地址由前端按 key 拼（见 common.js）。
+  var MOOD_WORDS = ['', '低落', '一般', '还行', '开心', '很好'];
+  var journalList = [];     // 最近一次读回来的条目（删除时按 id 找）
+
+  // 接口字段 → 这一页惯用的短名字，下面的模板少改一点
+  function fromApi(e) {
+    return {
+      id: e.id,
+      at: e.timestamp,
+      text: e.content_text,
+      mood: e.mood_score,
+      city: e.location_city,
+      place: e.location_name,
+      lat: e.location_lat,
+      lng: e.location_lng,
+      photos: (e.photos || []).map(function (p) { return p.key; })
+    };
+  }
+
+  async function fetchNotes(id) {
+    try {
+      var r = await fetch('/api/v1/diary/' + id + '/entries',
+        { headers: { Accept: 'application/json' } });
+      if (!r.ok) return [];
+      var d = await r.json();
+      var list = (d.entries || []).map(fromApi);
+      return list.reverse();   // 接口是时间正序，卡片流要"最新的在最左边"
+    } catch (e) { return []; }
+  }
+
+  // 游迹列表：一排卡片，像翻相册。
+  // 卡片上只放"一眼能认出的东西"（封面、地点、城市/日期、心情），正文收起来，
+  // 点开才看 —— 一屏能多放几条，也不会铺成一堵字墙。
+  var FALLBACK_COVERS = [
+    'linear-gradient(150deg,#2f6f52,#8fae9b)',
+    'linear-gradient(150deg,#6b6650,#c6b993)',
+    'linear-gradient(150deg,#46586e,#9db0bf)',
+    'linear-gradient(150deg,#7a4f43,#c69c86)'
+  ];
+
+  function starsHtml(mood) {
+    var out = '';
+    for (var i = 1; i <= 5; i++) out += '<i class="' + (i <= mood ? 'on' : '') + '">★</i>';
+    return out;
+  }
+
+  function shortText(s, n) {
+    s = String(s || '');
+    return s.length > n ? s.slice(0, n) + '…' : s;
+  }
+
+  function noteDay(ts) {
+    var s = String(ts || '');
+    return s.length >= 10 ? s.slice(5, 7) + '/' + s.slice(8, 10) : s;
+  }
+
+  function renderJournal() {
+    var box = $('j-body');
+    if (!box) return;
+    box.innerHTML = '<div class="j-empty">正在读取这一版的游迹…</div>';
+    fetchNotes(tripId).then(function (list) {
+      journalList = list;
+      if (!list.length) {
+        box.innerHTML = '<div class="j-empty">这一版还没有留下记录。走完一站想写点什么，点右上「记一条」。</div>';
+        return;
+      }
+      box.innerHTML = '<div class="j-cards">' + list.map(function (n, i) {
+        var photos = n.photos || [];
+        var cover;
+        if (photos.length) {
+          // 第一张照片就是封面；多于一张在角上标个张数。
+          // data-fb 记着"这张图要是不在了，用哪块渐变顶上"
+          cover = '<img data-key="' + esc(photos[0]) +
+            '" data-fb="' + esc(FALLBACK_COVERS[i % FALLBACK_COVERS.length]) + '" alt="">' +
+            (photos.length > 1 ? '<span class="j-count">' + photos.length + ' 张</span>' : '');
+        } else {
+          // 没照片的一条也得有张"脸"：一块渐变 + 一个引号，当随笔的封面
+          cover = '<div class="j-cover-fb" style="background:' +
+            FALLBACK_COVERS[i % FALLBACK_COVERS.length] + '">' +
+            '<span class="q">“</span><span class="w">随笔</span></div>';
+        }
+        var place = n.place || n.city || '在路上';
+        return '<article class="j-card" data-id="' + n.id + '">' +
+          '<div class="j-cover">' + cover + '</div>' +
+          '<div class="j-info">' +
+          '<div class="j-place">📍<span>' + esc(shortText(place, 12)) + '</span></div>' +
+          '<div class="j-tags">' +
+          (n.city ? '<span>' + esc(shortText(n.city, 6)) + '</span>' : '') +
+          '<span>' + esc(noteDay(n.at)) + '</span>' +
+          '</div>' +
+          '<div class="j-foot-row">' +
+          (n.mood ? '<span class="j-stars">' + starsHtml(n.mood) + '</span>' : '<span></span>') +
+          '<button type="button" class="j-del" data-del="' + n.id + '" title="删掉这一条">删除</button>' +
+          '</div>' +
+          '</div>' +
+          '</article>';
+      }).join('') + '</div>';
+      bindPhotoUrls(box);
+    });
+  }
+
+  // 条目里存 key（永久），图片地址由 photoSrc(key) 拼出来。
+  // 取不到的图就留个空底，不弹错：列表不能因为一张图打不开就整片空白。
+  function bindPhotoUrls(root) {
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('img[data-key]'), function (img) {
+      var key = img.getAttribute('data-key');
+      if (!key) return;
+      // 图在桶里被删了 / key 不对：别留一张裂开的图，换成随笔封面
+      img.addEventListener('error', function () {
+        var wrap = img.parentNode;
+        if (!wrap) return;
+        var count = wrap.querySelector('.j-count');
+        if (count) count.parentNode.removeChild(count);
+        var fb = img.getAttribute('data-fb') || '';
+        wrap.removeChild(img);
+        var d = document.createElement('div');
+        d.className = 'j-cover-fb';
+        if (fb) d.style.background = fb;
+        d.innerHTML = '<span class="q">“</span><span class="w">随笔</span>';
+        wrap.insertBefore(d, wrap.firstChild);
+      });
+      img.src = window.photoSrc(key);
+    });
+  }
+
+  // 删掉一条：真删数据库那一行（接口里连它引用的照片对象一起删）
+  function removeNote(id) {
+    if (!id) return;
+    var n = journalList.filter(function (x) { return x.id === id; })[0];
+    var what = String((n && n.text) || '').trim().slice(0, 14) ||
+      String((n && (n.place || n.city)) || '这一条');
+    if (!window.confirm('删掉「' + what + '」？删了就找不回来了。')) return;
+    fetch('/api/v1/diary/entries/' + id, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' }
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function () {
+        toast('已经删掉了');
+        renderJournal();
+      })
+      .catch(function (e) { window.alert('没删掉：' + (e.message || '网络问题')); });
+  }
+
+  // 点「＋ 记一条」不再在页内展开表单：记录搬到独立页 journal_edit.html，
+  // 那边有更宽的书写区、地图选点、照片上传。这里只把 trip 号带过去。
+  $('app').addEventListener('click', function (e) {
+    // 先看删除：它长在卡片里，别让它顺带把页面跳走
+    var delBtn = e.target.closest('.j-del');
+    if (delBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      removeNote(Number(delBtn.getAttribute('data-del')) || 0);
+      return;
+    }
+    if (e.target.closest('#j-add')) {
+      window.location.href = '/ui/journal_edit.html#trip=' + tripId;
+      return;
+    }
+    // 点卡片 → 跳到这一条的独立页（朋友圈式的单条），用条目的数据库 id 定位
+    var card = e.target.closest('.j-card');
+    if (card) {
+      window.location.href = '/ui/journal_view.html#trip=' + tripId +
+        '&id=' + Number(card.getAttribute('data-id'));
+      return;
+    }
+  });
+
+  // 点天数头部即展开 / 收起这一天。折叠状态完全靠 .day 上的 open 类表达，
+  // 关掉了就 display:none —— 里面已经打过的勾还在（DOM 不销毁），再点开原样回来。
+  $('app').addEventListener('click', function (e) {
+    var head = e.target.closest('.day-head');
+    if (!head) return;
+    var day = head.closest('.day');
+    if (day) day.classList.toggle('open');
+  });
+
+  $('app').addEventListener('click', async function (e) {
+    var btn = e.target.closest('.check');
+    if (!btn) return;
+    var row = btn.closest('.spot');
+    if (!row) return;
+    // 上一次请求还没回来就再点，容易两次相反的状态撞在一起，先挡住
+    if (btn.disabled) return;
+
+    var wasOn = row.classList.contains('done');
+    var next = !wasOn;
+    var dayNo = Number(row.getAttribute('data-day'));
+    var idx = Number(row.getAttribute('data-idx'));
+
+    paintRow(row, btn, next);
+    btn.disabled = true;
+    try {
+      var r = await fetch('/api/v1/trips/' + tripId + '/checkin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ day_number: dayNo, sort_order: idx, checked: next })
+      });
+      if (!r.ok) {
+        var body = null;
+        try { body = await r.json(); } catch (e2) { body = null; }
+        throw new Error((body && (body.detail || body.error_code)) || ('HTTP ' + r.status));
+      }
+      // 拿回整份行程，但只用来校正"这一行"的时间与状态（别的行没变，不必重绘）
+      var fresh = await r.json();
+      trip = fresh;
+      var hit = null;
+      (fresh.days || []).forEach(function (d) {
+        if (Number(d.day_number) === dayNo) {
+          (d.spots || []).forEach(function (s) {
+            if (Number(s.sort_order) === idx) hit = s;
+          });
+        }
+      });
+      if (hit) paintRow(row, btn, !!hit.checked_at);
+    } catch (err) {
+      paintRow(row, btn, wasOn);   // 回滚
+      toast('打卡没存上：' + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // ── 启动 ──
+  function fail(msg, hint) {
+    $('app').innerHTML = '<div class="error"><div style="font-size:15px;font-weight:600;' +
+      'color:#191918;margin-bottom:6px">' + esc(msg) + '</div>' +
+      '<div>' + (hint || '') + '</div>' +
+      '<div style="margin-top:14px"><a href="/ui/travel_book.html">← 回旅行档案</a></div></div>';
+  }
+
+  (async function boot() {
+    if (!(await window.requireLogin())) return;   // 未登录先跳登录页
+    var m = /#trip=(\d+)/.exec(location.hash || '');
+    if (!m) {
+      fail('地址里没有行程编号', '请从旅行档案里点一张行程卡进来。');
+      return;
+    }
+    var id = Number(m[1]);
+
+    if (location.protocol === 'file:') {
+      fail('这个页面要通过服务打开', '请访问 http://127.0.0.1:8010/ui/plan_detail.html#trip=' + id);
+      return;
+    }
+
+    try {
+      var r = await fetch('/api/v1/trips/' + id, { headers: { Accept: 'application/json' } });
+      if (r.status === 404) { fail('这条行程不存在或已被删除', '回档案看看还有哪几版。'); return; }
+      if (!r.ok) { fail('读取失败（HTTP ' + r.status + '）', '稍后再试，或回档案重进一次。'); return; }
+      render(await r.json());
+    } catch (err) {
+      fail('请求没发出去', '检查服务是否在 8010 端口启动。');
+    }
+  })();
+})();
+</script>
+</body>
+</html>

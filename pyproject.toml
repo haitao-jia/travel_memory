@@ -1,0 +1,109 @@
+# ══════════════════════════════════════════════════════════════════════
+# travel-agent 依赖清单
+#
+# 用法（本机用 conda 环境 langgraph311，Python 3.11）：
+#   conda activate langgraph311
+#   pip install -e .
+#
+# 核心依赖（dependencies）装完就能起 API 和数据库；
+# 向量库 / 文件存储 / Agent 这些重依赖拆成可选组，按需装：
+#   pip install -e ".[agent]"    # LangGraph + MCP + OpenAI 兼容客户端
+#   pip install -e ".[rag]"      # bge + pymilvus + torch
+#   pip install -e ".[storage]"  # MinIO 文件存储
+#   pip install -e ".[all]"      # 一次全装（含 2GB 的 torch）
+# ══════════════════════════════════════════════════════════════════════
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "travel-agent"
+version = "0.1.0"
+description = "AI 旅行伴侣：智能行程规划 + 旅行游迹记录"
+requires-python = ">=3.11"
+
+# ── 核心依赖：跑 API 和数据库必须有 ──
+dependencies = [
+    # Web 层：FastAPI 应用 + ASGI 服务器
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "python-multipart>=0.0.9",   # 处理上传的表单和文件（照片）
+    "httpx>=0.27",               # 各 MCP server 调外部接口用的客户端
+    # 配置与数据校验：Pydantic v2 + 从 .env 读配置
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "python-dotenv>=1.0",
+    # 数据层：ORM + MySQL 异步驱动 + 迁移工具
+    "sqlalchemy[asyncio]>=2.0",
+    "aiomysql>=0.2",
+    "alembic>=1.13",
+]
+
+# ── 可选依赖：重依赖单独成组，避免一开始就拖 2GB 的模型库 ──
+[project.optional-dependencies]
+agent = [
+    "langgraph>=0.2",        # 规划模块的状态机（5 节点直线图）
+    "langchain>=0.3",
+    "mcp>=1.0",              # MCP Client / 3 个 MCP Server
+    "openai>=1.30",          # 走 OpenAI 兼容协议调 DeepSeek
+]
+rag = [
+    "sentence-transformers>=2.7",  # bge-large-zh 文本向量
+    "torch>=2.2",
+    "transformers>=4.40",
+    "pymilvus>=2.4",               # 向量库客户端
+    # ↓↓ 这两条不是"想要"，是 pymilvus 2.4 的硬约束，缺了直接 import 就崩 ↓↓
+    "marshmallow<4",               # 4.x 删了 __version_info__，pymilvus 启动报 AttributeError
+    "setuptools<81",               # 81 起移除 pkg_resources，pymilvus 仍在 import 它
+    "pillow>=10.0",
+]
+storage = [
+    "minio>=7.2",            # 照片文件存储
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.4",
+    "mypy>=1.9",
+]
+all = [
+    "travel-agent[agent,rag,storage,dev]",
+]
+
+# ── 打包：只把 app 包打进去，别把 docs/ scripts/ tests/ 当成顶层包 ──
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+# ── 代码风格：行宽 100，目标 Python 3.11 ──
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+# ── 类型检查：只查 app/ 自己的代码，第三方库缺类型标注的直接忽略 ──
+# 约束"新写的函数必须有返回类型 + 参数类型"，否则 check_untyped_defs 之外
+# 的 disallow_untyped_defs 会报错。strict 级别，配合 dev 组里的 mypy>=1.9。
+[tool.mypy]
+python_version = "3.11"
+files = ["app"]
+strict = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+show_error_codes = true
+
+# 第三方库大多不带 py.typed 标记，逐模块放开，避免一上来几百行噪音
+[[tool.mypy.overrides]]
+module = [
+    "openai.*",
+    "pydantic.*",
+    "sqlalchemy.*",
+    "fastapi.*",
+    "aiomysql.*",
+    "minio.*",
+    "pymilvus.*",
+]
+ignore_missing_imports = true
+
+# ── 测试：pytest 异步模式（tests/ 里目前只有 selfcheck_planning.py 离线自检） ──
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

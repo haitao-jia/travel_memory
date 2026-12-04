@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>城市足迹</title>
+<style>
+  /* 一座城自己的封面页：上面一整块城市大图 + 城名，下方三个标签页「图片 / 游迹 / 旅行计划」 */
+  :root {
+    --ink: #191918;
+    --ink-2: #5c5b57;
+    --ink-3: #9b9a97;
+    --line: #e9e9e7;
+    --block: #f7f7f5;
+    --paper: #ffffff;
+    --green: #226a45;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background-color: #faf8f4;
+    background-image:
+      radial-gradient(1100px 620px at 14% -10%, rgba(214, 196, 168, .28) 0%, rgba(250, 248, 244, 0) 62%),
+      radial-gradient(900px 520px at 86% 2%, rgba(206, 216, 214, .24) 0%, rgba(250, 248, 244, 0) 58%);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    font-size: 14px; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* ── 顶栏 ── */
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 16px 0 12px; }
+  .back {
+    display: inline-flex; align-items: center; gap: 5px; text-decoration: none;
+    font-size: 12.5px; color: var(--ink-2); background: var(--paper);
+    border: 1px solid var(--line); border-radius: 99px; padding: 5px 13px;
+    transition: color .16s ease, border-color .16s ease;
+  }
+  .back:hover { color: var(--ink); border-color: #dcdad5; }
+  .topbar .sp { flex: 1; }
+  .add {
+    text-decoration: none; font-size: 12.5px; color: #fff; background: #2b2b28;
+    border-radius: 99px; padding: 6px 15px; transition: background .16s ease;
+  }
+  .add:hover { background: #131312; }
+
+  /* ── 城市封面 ── */
+  .hero {
+    position: relative; height: 380px; border-radius: 18px; overflow: hidden;
+    background: linear-gradient(160deg, #4c5a66, #24282c);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
+  }
+  .hero-bg {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    transform: scale(1.02);
+    transition: opacity .4s ease; opacity: 0;
+  }
+  /* 压一层从下到上的暗纱，白字才立得住 */
+  .hero::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(to top, rgba(12, 14, 16, .82) 0%, rgba(12, 14, 16, .46) 38%, rgba(12, 14, 16, .10) 68%, rgba(12, 14, 16, 0) 100%);
+  }
+  .hero-in {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+    padding: 0 26px 22px; color: #fff;
+  }
+  .hero-in .k {
+    margin: 0; font-size: 11px; letter-spacing: .22em; color: rgba(255, 255, 255, .72);
+    text-transform: uppercase;
+  }
+  .hero-in h1 {
+    margin: 8px 0 0; font-size: 46px; line-height: 1.1; letter-spacing: .06em;
+    font-weight: 600; text-shadow: 0 2px 18px rgba(0, 0, 0, .35);
+  }
+  .hero-in .sub {
+    margin: 10px 0 0; font-size: 12.5px; color: rgba(255, 255, 255, .8); letter-spacing: .04em;
+  }
+  .stats {
+    display: flex; gap: 34px; margin-top: 20px; flex-wrap: wrap;
+  }
+  .stats div { min-width: 74px; }
+  .stats b {
+    display: block; font-size: 16px; font-weight: 600; color: #fff; letter-spacing: .02em;
+  }
+  .stats span {
+    display: block; margin-top: 3px; font-size: 10.5px; letter-spacing: .12em;
+    color: rgba(255, 255, 255, .58);
+  }
+  .hero-nophoto-note {
+    position: absolute; top: 18px; right: 20px; z-index: 2;
+    font-size: 11px; color: rgba(255, 255, 255, .5);
+  }
+
+  /* ── 两个标签：游迹 / 图片 ── */
+  .tabs {
+    display: flex; gap: 26px; margin: 22px 0 0; padding: 0 2px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tabs button {
+    position: relative; border: 0; background: none; cursor: pointer; font-family: inherit;
+    padding: 0 0 11px; font-size: 14.5px; color: var(--ink-3); letter-spacing: .04em;
+  }
+  .tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+  .tabs button[aria-selected="true"]::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+    background: var(--ink);
+  }
+  .tabs em {
+    font-style: normal; font-size: 11.5px; color: var(--ink-3); margin-left: 5px;
+    font-weight: 400;
+  }
+  .tabs button[aria-selected="true"] em { color: var(--ink-2); }
+
+  /* ── 标签页一：游迹 ── */
+  .panel { display: none; }
+  .panel.on { display: block; }
+  .list { margin-top: 18px; }
+  .item {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px 22px 18px; margin-bottom: 14px;
+  }
+  /* 卡片按朋友圈的顺序排：正文 → 图片 → 时间地点小字 */
+  .item .mood { flex: 0 0 auto; font-size: 12px; color: var(--ink-3); }
+  .thumb-row { display: flex; gap: 10px; margin-top: 13px; flex-wrap: wrap; }
+  .thumb-row a, .thumb-row i {
+    display: block; width: 172px; height: 172px; border-radius: 14px;
+    overflow: hidden; background: var(--block);
+  }
+  .thumb-row img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .item .txt { font-size: 16.5px; line-height: 1.75; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+  .item .foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .item .foot .meta { font-size: 12.5px; color: var(--ink-3); }
+  .item .foot a { margin-left: auto; font-size: 12.5px; color: var(--green); text-decoration: none; }
+  .item .foot a:hover { text-decoration: underline; }
+  .item .tag {
+    font-size: 10.5px; color: var(--ink-3); border: 1px solid var(--line);
+    border-radius: 99px; padding: 1px 9px;
+  }
+
+  /* ── 标签页二：图片（瀑布流，按日期排） ── */
+  .panel-head { margin: 20px 0 12px; }
+  .panel-head h2 { margin: 0; font-size: 15.5px; font-weight: 600; }
+  .panel-head p { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); }
+  .masonry { columns: 3; column-gap: 10px; margin-top: 18px; }
+  .masonry figure {
+    margin: 0 0 10px; break-inside: avoid; position: relative;
+    border-radius: 12px; overflow: hidden; background: var(--block);
+  }
+  .masonry a { display: block; }
+  .masonry img { width: 100%; display: block; }
+  .masonry figcaption {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 12px 9px;
+    font-size: 11px; color: rgba(255, 255, 255, .88);
+    background: linear-gradient(to top, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0));
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ── 标签页三：旅行计划（日程直接铺开） ── */
+  .plan {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px 16px; margin-bottom: 12px;
+  }
+  .plan-h { display: flex; align-items: baseline; gap: 12px; }
+  .plan-h .d { font-size: 12.5px; color: var(--ink-3); }
+  .plan-h .n { margin-left: auto; font-size: 12.5px; color: var(--ink-3); }
+  /* 打卡进度：一句 x/y + 一条细条，跟计划详情页同一套说法 */
+  .plan-meta { display: flex; align-items: baseline; gap: 8px; margin-top: 11px; font-size: 11.5px; color: var(--ink-3); }
+  .plan-meta .pct { margin-left: auto; font-weight: 600; color: var(--ink-2); }
+  .plan-meta b { color: var(--ink); font-weight: 600; }
+  .bar { height: 4px; margin-top: 6px; border-radius: 99px; background: #efeeea; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--green); border-radius: 99px; transition: width .2s; }
+  .day { margin-top: 15px; padding-top: 13px; border-top: 1px solid #f0efeb; }
+  .day-h { display: flex; align-items: baseline; gap: 9px; }
+  .day-h b { font-size: 13px; letter-spacing: .06em; }
+  .day-h span { font-size: 12px; color: var(--ink-3); }
+  .day-h .wx { margin-left: auto; flex: 0 0 auto; font-size: 11.5px; color: var(--ink-3); }
+  .spots { margin: 9px 0 0; padding: 0; list-style: none; }
+  .spots li { display: flex; align-items: baseline; gap: 7px; padding: 4px 0; }
+  .spots .idx { flex: 0 0 auto; width: 15px; font-size: 11px; color: var(--ink-3); text-align: right; }
+  .spots .nm { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 500; }
+  .spots .mt { margin-left: auto; flex: 0 0 auto; font-size: 11.5px; color: var(--ink-3); }
+  .spots .check {
+    flex: 0 0 auto; cursor: pointer; font-family: inherit;
+    border: 1px solid #d7d6d2; background: var(--paper); color: var(--ink-2);
+    border-radius: 99px; padding: 2px 10px; font-size: 11.5px; min-width: 64px;
+    text-align: center; transition: all .16s;
+  }
+  .spots .check:hover { border-color: #bfbeb9; }
+  .spots .check.on { background: var(--green); border-color: var(--green); color: #fff; }
+  .spots li.done .nm { color: var(--ink-3); text-decoration: line-through; }
+  .day-note { margin: 7px 0 0; font-size: 12px; color: var(--ink-3); line-height: 1.7; }
+
+  /* 打卡没存上时的提示条：底部浮一下，3 秒后自己收走 */
+  #toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(8px);
+    max-width: 80vw; padding: 9px 15px; border-radius: 8px;
+    background: #2b2b29; color: #fff; font-size: 13px; line-height: 1.5;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 30;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%); }
+
+  .blank {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+    padding: 44px 20px; text-align: center; color: var(--ink-2); font-size: 13px; margin-top: 18px;
+  }
+  .blank a { color: var(--green); text-decoration: none; }
+
+  @media (max-width: 720px) {
+    .wrap { padding: 0 16px 60px; }
+    .hero { height: 300px; border-radius: 14px; }
+    .hero-in { padding: 0 18px 18px; }
+    .hero-in h1 { font-size: 34px; }
+    .stats { gap: 26px; margin-top: 14px; }
+    .masonry { columns: 2; }
+    .item { padding: 16px 16px 15px; }
+    .item .txt { font-size: 15.5px; }
+    .thumb-row a, .thumb-row i { width: 128px; height: 128px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" href="/ui/travel_book.html#footprints">← 返回足迹</a>
+    <span class="sp"></span>
+    <a class="add" href="/ui/journal_edit.html">＋ 记一条游迹</a>
+  </div>
+
+  <section class="hero" id="hero">
+    <div class="hero-bg" id="hero-bg"></div>
+    <div class="hero-in">
+      <p class="k" id="hero-k">FOOTPRINTS</p>
+      <h1 id="city">…</h1>
+      <p class="sub" id="hero-sub">每一次抵达，都值得被温柔收藏。</p>
+      <div class="stats">
+        <div><b id="st-first">—</b><span>第一次踏足</span></div>
+        <div><b id="st-last">—</b><span>最近一次</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="tabs" id="tabs">
+    <button type="button" data-tab="photos" aria-selected="true">图片 <em id="tab-n2">0</em></button>
+    <button type="button" data-tab="entries" aria-selected="false">游迹 <em id="tab-n1">0</em></button>
+    <button type="button" data-tab="trips" aria-selected="false">旅行计划 <em id="tab-n3">0</em></button>
+  </div>
+
+  <div class="panel on" id="panel-photos"></div>
+  <div class="panel" id="panel-entries"></div>
+  <div class="panel" id="panel-trips"></div>
+</div>
+
+<script src="/ui/common.js"></script>
+<script src="/ui/auth.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+  }
+
+  function fmtD(s) { return String(s || '').slice(0, 10); }
+  function daysBetween(a, b) {
+    var d1 = new Date(fmtD(a)), d2 = new Date(fmtD(b));
+    if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return 0;
+    return Math.round((d2 - d1) / 86400000) + 1;
+  }
+
+  // 一站的补充信息：时长 / 门票 / 评分，有就显示，没有就空着
+  function spotMeta(s) {
+    var bits = [];
+    var m = Number(s.duration_minutes) || 0;
+    if (m) bits.push(m >= 60 ? (Math.round(m / 60 * 10) / 10) + ' 小时' : m + ' 分钟');
+    var p = Number(s.ticket_price) || 0;
+    bits.push(p ? '¥' + p : '免费');
+    var r = Number(s.rating) || 0;
+    if (r) bits.push(r.toFixed(1) + ' 分');
+    return bits.join(' · ');
+  }
+
+  // 一趟计划卡：起止 + 天数，下面逐日铺景点（不跳转，内容就在这儿）
+  function planCard(t, d) {
+    var s = fmtD(t.start_date), e = fmtD(t.end_date);
+    var n = daysBetween(s, e);
+    var days = (d && d.days) || [];
+    // 天气按日期对齐：库里每条有 travel_date（旧格式叫 date）/ condition / temp_low / temp_high / advice
+    var wx = {};
+    ((d && d.weather && d.weather.days) || []).forEach(function (w) {
+      var k = w && (w.travel_date || w.date);
+      if (k) wx[fmtD(k)] = w;
+    });
+    var body = days.map(function (day) {
+      var date = fmtD(day.date);
+      var w = ['日', '一', '二', '三', '四', '五', '六'][new Date(date).getDay()] || '';
+      var wt = wx[date];
+      var temp = (wt && wt.temp_low != null && wt.temp_high != null)
+        ? wt.temp_low + '~' + wt.temp_high + '℃' : '';
+      var wxTxt = wt ? [wt.condition || '', temp].filter(Boolean).join(' ') : '';
+      var spots = (day.spots || []).slice().sort(function (a, b) {
+        return (a.sort_order || 0) - (b.sort_order || 0);
+      }).map(function (sp, i) {
+        var on = !!sp.checked_at;
+        return '<li class="' + (on ? 'done' : '') + '" data-trip="' + t.trip_id + '"' +
+          ' data-day="' + day.day_number + '" data-sort="' + (sp.sort_order || 0) + '">' +
+          '<span class="idx">' + (i + 1) + '</span>' +
+          '<span class="nm" title="' + esc(sp.note || '') + '">' + esc(sp.name) + '</span>' +
+          '<span class="mt">' + esc(spotMeta(sp)) + '</span>' +
+          '<button type="button" class="check' + (on ? ' on' : '') + '">' +
+            (on ? '✓ 已打卡' : '打卡') + '</button></li>';
+      }).join('');
+      return '<div class="day">' +
+        '<div class="day-h"><b>D' + day.day_number + '</b><span>' +
+          esc(date.slice(5)) + (w ? ' 周' + w : '') + '</span>' +
+          (wxTxt ? '<span class="wx" title="' + esc((wt && wt.advice) || '') + '">' +
+            esc(wxTxt) + '</span>' : '') +
+        '</div>' +
+        (spots ? '<ul class="spots">' + spots + '</ul>' : '<p class="day-note">这天还没排景点。</p>') +
+        (day.note ? '<p class="day-note">' + esc(day.note) + '</p>' : '') +
+      '</div>';
+    }).join('');
+    // 打卡进度：这趟一共几个景点、已打几个
+    var tot = 0, done = 0;
+    days.forEach(function (day) {
+      (day.spots || []).forEach(function (sp) {
+        tot += 1;
+        if (sp.checked_at) done += 1;
+      });
+    });
+    var pct = tot ? Math.round(done / tot * 100) : 0;
+    return '<article class="plan" data-trip="' + t.trip_id + '">' +
+      '<div class="plan-h"><span class="d">' + esc(s) + ' – ' + esc(e) + '</span>' +
+        '<span class="n">' + (n ? n + ' 天' : '') + '</span></div>' +
+      (tot ? '<div class="plan-meta"><span>' + tot + ' 个景点 · 已打卡 <b class="done-n">' + done + '</b></span>' +
+        '<span class="pct">' + pct + '%</span></div>' +
+        '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') +
+      (body || '<p class="day-note">读不到这趟的日程，回计划页看看。</p>') +
+    '</article>';
+  }
+
+  // hash 里读城市和默认标签（默认停在「图片」）：/ui/city_footprints.html#city=北京&tab=entries
+  function hashVal(key) {
+    var re = new RegExp(key + '=([^&]*)');
+    var m = re.exec(window.location.hash || '');
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+  }
+
+  // 照片地址：库里存 key，这里拼成同域地址（photoSrc 见 common.js）
+  function photoUrlOf(key) {
+    return Promise.resolve(window.photoSrc(key));
+  }
+
+  function fillPhotos(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('img[data-key]'), function (img) {
+      photoUrlOf(img.getAttribute('data-key')).then(function (u) {
+        if (!u) { var box = img.closest('figure, .thumb-cell'); if (box) box.style.display = 'none'; return; }
+        img.src = u;
+      });
+    });
+  }
+
+  // 封面挑图：先量一遍尺寸，挑最宽的那张横图；一张都没有就留深色底 + 一句提示
+  function pickCover(keys) {
+    if (!keys.length) {
+      $('hero').insertAdjacentHTML('afterbegin',
+        '<span class="hero-nophoto-note">这座城还没有照片</span>');
+      return;
+    }
+    Promise.all(keys.map(function (k) {
+      return photoUrlOf(k).then(function (u) {
+        if (!u) return null;
+        return new Promise(function (res) {
+          var im = new Image();
+          im.onload = function () { res({ url: u, r: im.naturalWidth / im.naturalHeight }); };
+          im.onerror = function () { res(null); };
+          im.src = u;
+        });
+      });
+    })).then(function (list) {
+      var ok = list.filter(Boolean).sort(function (a, b) { return b.r - a.r; });
+      if (!ok.length) return;
+      var bg = $('hero-bg');
+      bg.style.backgroundImage = 'url("' + ok[0].url.replace(/"/g, '%22') + '")';
+      bg.style.opacity = '1';
+    });
+  }
+
+  var city = hashVal('city');
+  if (!city) {
+    $('city').textContent = '没指明城市';
+    $('hero-sub').textContent = '链接里少了城市名。';
+    $('panel-entries').innerHTML = '<div class="blank">回到' +
+      '<a href="/ui/travel_book.html#footprints">足迹页</a>点一张城市卡进来吧。</div>';
+    return;
+  }
+
+  $('city').textContent = city;
+  document.title = city + ' · 城市足迹';
+
+  // 标签切换：只切面板，不重画内容
+  function showTab(name) {
+    Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (b) {
+      b.setAttribute('aria-selected', b.getAttribute('data-tab') === name ? 'true' : 'false');
+    });
+    $('panel-entries').classList.toggle('on', name === 'entries');
+    $('panel-photos').classList.toggle('on', name === 'photos');
+    $('panel-trips').classList.toggle('on', name === 'trips');
+  }
+  $('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-tab]') : null;
+    if (!b) return;
+    showTab(b.getAttribute('data-tab'));
+  });
+
+  // 提示条统一用 common.js 的 window.toast
+  var toast = window.toast;
+
+  // 打卡：界面先改成目标态（点下去立刻有反应）→ POST → 失败按原态回滚。
+  // 打没打过以库里的 spots.checked_at 为准，成功后只校正这一行，不重绘整页。
+  $('panel-trips').addEventListener('click', async function (e) {
+    var btn = e.target.closest ? e.target.closest('.check') : null;
+    if (!btn || btn.disabled) return;
+    var row = btn.closest('li');
+    var on = !row.classList.contains('done');
+    var tripId = Number(row.getAttribute('data-trip'));
+    var dayNo = Number(row.getAttribute('data-day'));
+    var sortNo = Number(row.getAttribute('data-sort'));
+
+    paintSpot(row, btn, on);
+    btn.disabled = true;
+    try {
+      var r = await fetch('/api/v1/trips/' + tripId + '/checkin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ day_number: dayNo, sort_order: sortNo, checked: on })
+      });
+      if (!r.ok) {
+        var body = null;
+        try { body = await r.json(); } catch (e2) { body = null; }
+        throw new Error((body && (body.detail || body.error_code)) || ('HTTP ' + r.status));
+      }
+      var fresh = await r.json();
+      var hit = null;
+      (fresh.days || []).forEach(function (d) {
+        if (Number(d.day_number) === dayNo) {
+          (d.spots || []).forEach(function (s) {
+            if (Number(s.sort_order) === sortNo) hit = s;
+          });
+        }
+      });
+      if (hit) paintSpot(row, btn, !!hit.checked_at);
+      toast(on ? '已打卡' : '已取消打卡');
+    } catch (err) {
+      paintSpot(row, btn, !on);
+      toast('打卡没存上：' + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  function paintSpot(row, btn, on) {
+    row.classList.toggle('done', on);
+    btn.classList.toggle('on', on);
+    btn.textContent = on ? '✓ 已打卡' : '打卡';
+    var plan = row.closest('.plan');
+    if (plan) paintPlanProgress(plan);
+  }
+
+  // 每趟计划头上的进度：按 DOM 里已打卡的行数重算，勾一个就跟着动
+  function paintPlanProgress(plan) {
+    var rows = plan.querySelectorAll('.spots li');
+    var meta = plan.querySelector('.plan-meta');
+    if (!rows.length || !meta) return;
+    var done = plan.querySelectorAll('.spots li.done').length;
+    var pct = Math.round(done / rows.length * 100);
+    meta.querySelector('.done-n').textContent = done;
+    meta.querySelector('.pct').textContent = pct + '%';
+    var bar = plan.querySelector('.bar i');
+    if (bar) bar.style.width = pct + '%';
+  }
+
+  Promise.all([
+    fetch('/api/v1/diary/entries?limit=300').then(function (r) { return r.ok ? r.json() : { entries: [] }; }),
+    fetch('/api/v1/trips').then(function (r) { return r.ok ? r.json() : { trips: [] }; })
+  ]).then(async function (out) {
+    if (!(await window.requireLogin())) return;   // 未登录先跳登录页
+    var all = (out[0] && out[0].entries) || [];    var trips = (out[1] && out[1].trips) || [];
+
+    var entries = all.filter(function (e) {
+      return String(e.location_city || '').trim() === city;
+    }).sort(function (a, b) {
+      return String(a.timestamp || '') < String(b.timestamp || '') ? 1 : -1;
+    });
+
+    var mine = trips.filter(function (t) {
+      return t.destination === city && String(t.confirmed_at || '').trim() !== '';
+    }).sort(function (a, b) {
+      return String(a.end_date || '') < String(b.end_date || '') ? 1 : -1;
+    });
+
+    // ── 封面：这张城的所有照片里挑一张最"横"的当大图（横图铺满才像封面） ──
+    var cands = [];
+    entries.forEach(function (e) {
+      (e.photos || []).forEach(function (p) { if (p.key) cands.push(p.key); });
+    });
+    pickCover(cands.slice(0, 10));
+
+    // ── 抬头那几行 ──
+    var years = [];
+    entries.forEach(function (e) {
+      var y = String(e.timestamp || '').slice(0, 4);
+      if (/^\d{4}$/.test(y) && years.indexOf(y) < 0) years.push(y);
+    });
+    $('hero-k').textContent = (years.length ? years.sort()[0] + (years.length > 1 ? '–' + years[years.length - 1] : '') + ' · ' : '') + 'CHINA';
+
+    var first = entries.length ? mdOf(entries[entries.length - 1].timestamp) : '';
+    var last = entries.length ? mdOf(entries[0].timestamp) : '';
+    $('st-first').textContent = first || '—';
+    $('st-last').textContent = last || '—';
+    $('hero-sub').textContent = entries.length
+      ? '山水有归期，风雨有相逢。'
+      : '这一页还空着，等你记第一条。';
+
+    var photosN = 0;
+    entries.forEach(function (e) { photosN += (e.photos || []).length; });
+    $('tab-n1').textContent = entries.length;
+    $('tab-n2').textContent = photosN;
+
+    // ── 标签一：游迹 ──
+    var items = entries.map(function (e) {
+      var day = mdOf(e.timestamp);
+      var tid = Number(e.trip_id) || 0;
+      var place = String(e.location_name || '').trim();
+      var mood = Number(e.mood_score) ? '心情 ' + Number(e.mood_score) + '/5' : '';
+      var href = '/ui/journal_view.html#' + (tid ? 'trip=' + tid + '&' : '') + 'id=' + e.id;
+      var thumbs = (e.photos || []).map(function (p) {
+        return '<a class="thumb-cell" href="' + href + '"><img data-key="' + esc(p.key || '') + '" alt=""></a>';
+      }).join('');
+      return '<article class="item">' +
+        (e.content_text ? '<div class="txt">' + esc(e.content_text) + '</div>' : '') +
+        (thumbs ? '<div class="thumb-row">' + thumbs + '</div>' : '') +
+        '<div class="foot">' +
+          '<span class="meta">' + esc(day) + (place ? ' · ' + esc(place) : '') + '</span>' +
+          (mood ? '<span class="mood">' + esc(mood) + '</span>' : '') +
+          '<a href="' + href + '">打开这一条 →</a>' +
+          (tid ? '' : '<span class="tag">没挂行程</span>') +
+        '</div>' +
+      '</article>';
+    }).join('') || '<div class="blank">这座城市还没记下游迹。' +
+      '<a href="/ui/journal_edit.html">去记一条</a>，这里就会长出来。</div>';
+    $('panel-entries').innerHTML = '<div class="list">' + items + '</div>';
+
+    // ── 标签二：图片（每条的照片摊平，按时间倒序铺成瀑布流） ──
+    var tiles = [];
+    entries.forEach(function (e) {
+      var day = mdOf(e.timestamp);
+      var tid = Number(e.trip_id) || 0;
+      var href = '/ui/journal_view.html#' + (tid ? 'trip=' + tid + '&' : '') + 'id=' + e.id;
+      var place = String(e.location_name || '').trim();
+      (e.photos || []).forEach(function (p) {
+        tiles.push('<figure><a href="' + href + '"><img data-key="' + esc(p.key || '') + '" alt=""></a>' +
+          '<figcaption>' + esc(day) + (place ? ' · ' + esc(place) : '') + '</figcaption></figure>');
+      });
+    });
+    $('panel-photos').innerHTML = tiles.length
+      ? '<div class="masonry">' + tiles.join('') + '</div>'
+      : '<div class="blank">这座城还没有照片，游迹里加了图就会出现在这儿。</div>';
+
+    // ── 标签三：旅行计划（逐日日程直接铺开，不跳转） ──
+    var detail = await Promise.all(mine.map(function (t) {
+      return fetch('/api/v1/trips/' + t.trip_id)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; });
+    }));
+    var plansHtml = mine.map(function (t, i) { return planCard(t, detail[i]); }).join('');
+    $('tab-n3').textContent = mine.length;
+    $('panel-trips').innerHTML = plansHtml
+      ? '<div class="panel-head"><h2>旅行计划</h2><p>' + city + ' · 共 ' + mine.length + ' 次</p></div>' + plansHtml
+      : '<div class="blank">这座城还没有已确认的行程。' +
+        '<a href="/ui/travel_book.html#plan">去规划一次</a>，这里就会多一张计划。</div>';
+
+    fillPhotos($('panel-entries'));
+    fillPhotos($('panel-photos'));
+
+    var want = hashVal('tab');
+    showTab(want === 'entries' || want === 'trips' ? want : 'photos');
+  }).catch(function () {
+    $('panel-entries').innerHTML = '<div class="blank">读不到数据，先看看服务起没起。' +
+      '<a href="/ui/travel_book.html#footprints">返回足迹</a></div>';
+  });
+})();
+</script>
+</body>
+</html>

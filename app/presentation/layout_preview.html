@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智能旅行助手</title>
+<!-- 被「旅行档案」计划页内嵌时走 embed=1：去掉重复的封面头，只留表单本体 -->
+<script>if (location.search.indexOf('embed=1') >= 0) { document.documentElement.setAttribute('data-embed', '1'); }</script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0 16px 48px;
+    background: linear-gradient(135deg, #5b57d8 0%, #7c6ce8 45%, #a78bfa 100%);
+    font-family: -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    color: #1f2937;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+
+  .header { text-align: center; padding: 36px 0 22px; }
+  .header h1 { color: #fff; font-size: 30px; margin: 10px 0 8px; letter-spacing: 1px; }
+  .header p { color: #e9e5ff; font-size: 14px; margin: 0; }
+  .header .badge {
+    display: inline-block; margin-top: 12px; font-size: 12px;
+    color: #e9e5ff; border: 1px solid rgba(255,255,255,.45);
+    border-radius: 14px; padding: 4px 12px;
+  }
+
+  .card {
+    background: #fff; border-radius: 18px; padding: 22px 26px;
+    box-shadow: 0 12px 32px rgba(30, 27, 75, .16); margin-bottom: 18px;
+  }
+  .sec-title {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 15px; font-weight: 600; color: #1f2937;
+    padding-bottom: 12px; margin-bottom: 14px;
+    border-bottom: 2px solid #6d6ae8;
+  }
+
+  .row { display: flex; flex-wrap: wrap; gap: 16px; }
+  .field { flex: 1 1 200px; min-width: 180px; }
+  .field label {
+    display: block; font-size: 13px; color: #6b7280; margin-bottom: 6px;
+  }
+  .req { color: #b91c1c; margin-left: 2px; }
+  .hint { font-size: 12px; color: #94a3b8; margin-top: 5px; }
+
+  input[type="text"], input[type="date"], input[type="datetime-local"], input[type="number"], select, textarea {
+    width: 100%; border: 1px solid #d1d5db; border-radius: 8px;
+    padding: 9px 12px; font-size: 14px; color: #1f2937; background: #fff;
+    font-family: inherit; outline: none; transition: border-color .15s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: #6d6ae8; }
+  input[readonly] { background: #fff7ed; color: #b45309; font-weight: 600; border-color: #fcd34d; }
+  textarea { resize: vertical; min-height: 84px; line-height: 1.6; }
+
+  .pace-group { display: flex; flex-wrap: wrap; gap: 14px; padding-top: 3px; }
+  .pace-group label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13.5px; color: #374151; cursor: pointer; padding: 5px 10px;
+    border: 1px solid #d1d5db; border-radius: 8px; background: #fff;
+  }
+  .pace-group label:has(input:checked) { border-color: #6d6ae8; background: #f5f3ff; }
+  .pace-group input:checked + span { color: #4c1d95; font-weight: 600; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; color: #374151; cursor: pointer;
+    border: 1px solid #d1d5db; border-radius: 16px;
+    padding: 5px 12px; background: #fff;
+  }
+  .chips label:has(input:checked) {
+    border-color: #6d6ae8; background: #f5f3ff; color: #4c1d95; font-weight: 600;
+  }
+
+  .gen-btn {
+    display: block; width: 100%; margin: 6px 0 18px;
+    background: linear-gradient(90deg, #6366f1, #a855f7);
+    color: #fff; border: none; border-radius: 26px;
+    padding: 15px 0; font-size: 16px; font-weight: 600; cursor: pointer;
+    font-family: inherit;
+    box-shadow: 0 8px 22px rgba(99, 102, 241, .34);
+    transition: filter .15s, transform .1s;
+  }
+  .gen-btn:hover:not(:disabled) { filter: brightness(1.06); }
+  .gen-btn:active:not(:disabled) { transform: translateY(1px); }
+  .gen-btn:disabled { cursor: not-allowed; filter: grayscale(.35); box-shadow: none; }
+
+  .result {
+    background: #fff; border-radius: 14px; padding: 18px 22px;
+    box-shadow: 0 10px 26px rgba(30, 27, 75, .14);
+  }
+  .result-empty { color: #94a3b8; font-size: 13px; }
+  .result-note { font-size: 12px; color: #94a3b8; margin-top: 10px; }
+  /* 动作回执：删/加一个景点之后后端带一句话。绿色对成功，红色对"没查到" */
+  .result-note.action-note {
+    margin: 0 0 12px; line-height: 1.7; color: #065f46;
+    background: #ecfdf5; border-left: 3px solid #10b981;
+    padding: 8px 11px; border-radius: 8px;
+  }
+  .result-note.action-note .bad { color: #b91c1c; }
+
+  /* 结果顶部概览：一眼看清几天、几个点、多久、多少钱 */
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .stat {
+    flex: 1 1 96px; text-align: center; background: #f8fafc;
+    border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 6px;
+  }
+  .stat b { display: block; font-size: 19px; color: #4338ca; line-height: 1.25; }
+  .stat span { font-size: 11.5px; color: #64748b; }
+
+  .msg-error {
+    background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px;
+    padding: 12px 14px; color: #b91c1c; font-size: 13.5px; line-height: 1.7;
+  }
+  .msg-error .code { font-family: ui-monospace, Consolas, monospace; color: #7f1d1d; }
+  .warn-bar {
+    background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px;
+    color: #92400e; font-size: 13px; padding: 10px 14px; margin-bottom: 16px;
+    line-height: 1.7;
+  }
+
+  .days-badge {
+    margin-left: auto; font-size: 12px; font-weight: 500;
+    color: #6d6ae8; background: #f5f3ff; border-radius: 10px; padding: 2px 10px;
+  }
+
+  .wx {
+    background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px;
+    padding: 10px 13px; margin-bottom: 12px;
+  }
+  .wx-title { font-size: 13px; font-weight: 600; color: #0369a1; margin-bottom: 6px; }
+  .wx-day {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline;
+    font-size: 12.5px; padding: 4px 0; border-bottom: 1px dashed #dbeafe;
+  }
+  .wx-day:last-child { border-bottom: none; }
+  .wx-date { color: #0369a1; font-weight: 600; }
+  .wx-main { color: #334155; }
+  .wx-advice { flex: 1 1 100%; color: #0c4a6e; font-size: 12px; line-height: 1.5; }
+
+  .day {
+    border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 12px;
+    background: #fff; overflow: hidden;
+  }
+  /* 折叠条整行可点：淡灰底 + 左侧箭头，收起时只留这一条 */
+  .day-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    width: 100%; box-sizing: border-box; text-align: left; padding: 9px 13px;
+    background: #f8fafc; border: 0; border-bottom: 1px solid #eef2f7;
+    font-family: inherit; font-size: 14px; font-weight: 600; color: #0f172a;
+    cursor: pointer; transition: background .15s;
+  }
+  .day-head:hover { background: #f1f5f9; }
+  .day.closed .day-head { border-bottom: 0; }
+  .day-head .caret {
+    flex: 0 0 auto; font-size: 10px; color: #64748b;
+    transition: transform .18s; transform: rotate(0deg);
+  }
+  .day.closed .day-head .caret { transform: rotate(-90deg); }
+  .day-head .date { font-size: 12px; font-weight: 400; color: #6b7280; }
+  .day-head .sum { font-size: 11.5px; font-weight: 400; color: #94a3b8; margin-left: auto; }
+  .day-body { padding: 10px 14px 12px; }
+  .day.closed .day-body { display: none; }
+  .day-note { font-size: 12.5px; color: #b45309; background: #fffbeb;
+    border-radius: 6px; padding: 6px 9px; margin-bottom: 8px; line-height: 1.6; }
+  .spot {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
+    padding: 7px 0; border-bottom: 1px dashed #eef2f7; font-size: 13.5px;
+  }
+  .spot:last-child { border-bottom: none; }
+  .spot .idx {
+    flex: 0 0 20px; height: 20px; line-height: 20px; text-align: center;
+    background: #ede9fe; color: #5b21b6; border-radius: 50%;
+    font-size: 11.5px; font-weight: 600;
+  }
+  .spot .name { font-weight: 600; color: #1f2937; }
+  .spot .meta { font-size: 12px; color: #6b7280; }
+  .spot .note { flex: 1 1 100%; font-size: 12.5px; color: #4b5563; line-height: 1.6; }
+  /* 行右侧的删除钮：先点一次变"确认删除"，再点才真发请求，避免手滑 */
+  .spot .del {
+    margin-left: auto; flex: 0 0 auto; align-self: center;
+    min-width: 20px; height: 20px; line-height: 1; padding: 0 5px;
+    text-align: center; font-size: 13px; font-weight: 600; font-family: inherit;
+    color: #dc2626; background: #fff5f5; border: 1px solid #fecaca;
+    border-radius: 10px; cursor: pointer; transition: background .15s, color .15s;
+  }
+  .spot .del:hover { background: #fee2e2; border-color: #fca5a5; }
+  .spot .del.armed { background: #dc2626; color: #fff; border-color: #dc2626; font-size: 11.5px; }
+  .spot .del:disabled { opacity: .6; cursor: default; }
+
+  /* 结果页底部的一次性提示，删完景点给个回执 */
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 12px);
+    max-width: 88vw; box-sizing: border-box;
+    background: #0f172a; color: #f8fafc; font-size: 13px; line-height: 1.6;
+    padding: 9px 14px; border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .28);
+    opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 999;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ── 两屏切换：表单页 / 结果页。只改 display，URL 不变、不刷新 ── */
+  .view { display: block; }
+  .page-bar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    background: rgba(255,255,255,.94); border-radius: 14px;
+    padding: 10px 14px; margin: 6px 0 16px;
+    box-shadow: 0 8px 22px rgba(30,27,75,.16);
+  }
+  .back-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #fff; color: #4338ca; border: 1px solid #c7d2fe;
+    border-radius: 18px; padding: 7px 14px; font-size: 13.5px; font-weight: 600;
+    font-family: inherit; cursor: pointer; white-space: nowrap;
+    transition: background .15s, border-color .15s;
+  }
+  .back-btn:hover { background: #f5f3ff; border-color: #a5b4fc; }
+  .pb-main { flex: 1 1 240px; min-width: 0; }
+  .pb-title {
+    font-size: 15px; font-weight: 600; color: #1f2937;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pb-sub { font-size: 12px; color: #6b7280; margin-top: 2px; }
+  .form-msg { margin: 0 0 12px; }
+
+  .loading { display: flex; align-items: flex-start; gap: 12px; font-size: 13.5px; color: #4b5563; line-height: 1.7; }
+  .spinner {
+    flex: 0 0 18px; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%;
+    border: 2.5px solid #ddd6fe; border-top-color: #6d6ae8;
+    animation: spin .9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── 路线地图 ──────────────────────────────────────────────
+     底图用高德瓦片：它本身就是 GCJ-02，和 spots 的坐标同一套基准，
+     所以不需要做 WGS-84 纠偏；Leaflet 只负责拖动缩放和画图层。 */
+  .map-card {
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+    padding: 12px 14px 10px; margin: 0 0 14px;
+  }
+  .map-head {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px;
+    font-size: 13.5px; font-weight: 600; color: #1f2937; margin-bottom: 9px;
+  }
+  .map-sub { margin-left: auto; font-size: 11.5px; font-weight: 400; color: #94a3b8; }
+  .route-map { height: 340px; border-radius: 10px; background: #eef2f7; }
+  .map-legend {
+    display: flex; flex-wrap: wrap; gap: 8px 14px;
+    font-size: 11.5px; color: #4b5563; margin-top: 9px;
+  }
+  .map-legend .dot {
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    margin-right: 5px; vertical-align: 1px;
+  }
+  /* Leaflet 的 divIcon 默认带白色方块背景，这里清掉，只留我们自己的圆点 */
+  .route-pin { background: transparent; border: 0; }
+
+  /* ── 地图加点面板：点一下地图，就在它下面出现 ── */
+  .map-add {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin-top: 9px; padding: 9px 12px;
+    background: #f7f7f5; border: 1px dashed #d4d3cf; border-radius: 8px;
+    font-size: 12.5px; color: #5c5b57;
+  }
+  .map-add input {
+    flex: 1 1 220px; min-width: 140px; padding: 5px 9px;
+    border: 1px solid #e9e9e7; border-radius: 6px; font: inherit; background: #fff;
+  }
+  .map-add select, .map-add button {
+    padding: 5px 10px; border: 1px solid #e9e9e7; border-radius: 6px;
+    font: inherit; background: #fff; color: #191918; cursor: pointer;
+  }
+  .map-add button.ok { background: #226a45; border-color: #226a45; color: #fff; }
+  .map-add button:disabled { opacity: .55; cursor: default; }
+  /* 地图弹窗里的删除钮：和列表 .del 共用事件委托（popup 也在结果区里），
+     所以只要挂上 del 类，防手滑的"点一次变确认"逻辑就自动生效 */
+  .map-del {
+    display: block; width: 100%; box-sizing: border-box; margin-top: 7px;
+    min-height: 28px; padding: 5px 9px; text-align: center;
+    font: inherit; font-size: 12px; font-weight: 600;
+    color: #a52748; background: #fdf3f4; border: 1px solid #eccfd3;
+    border-radius: 7px; cursor: pointer; transition: background .15s, color .15s;
+  }
+  .map-del:hover { background: #f8e6e9; border-color: #dbb3b9; }
+  .map-del.armed { background: #a52748; color: #fff; border-color: #a52748; }
+  .map-del:disabled { opacity: .55; cursor: default; }
+  .route-pin span {
+    display: flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; border-radius: 50%; color: #fff;
+    font-size: 12px; font-weight: 700; line-height: 1;
+    border: 2px solid #fff; box-shadow: 0 2px 6px rgba(15, 23, 42, .28);
+  }
+  .leaflet-container { font-family: inherit; }
+  /* 状态条：草稿 / 已确认（仍可改）/ 已结束（只读）。颜色 + 图标 + 文案三重区分，不只靠颜色 */
+  .confirm-bar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    justify-content: space-between;
+    border-radius: 12px; padding: 12px 14px; margin-bottom: 14px;
+    font-size: 14px; line-height: 1.65;
+  }
+  .confirm-bar.draft { background: #fffaf2; border: 1px solid #e0c48a; color: #7a5210; }
+  .confirm-bar.done { background: #f2f8f2; border: 1px solid #bcd9bc; color: #275c36; }
+  .confirm-bar .cb-text { flex: 1; min-width: 200px; }
+  .confirm-bar .cb-btn {
+    font-size: 14px; padding: 9px 16px; border-radius: 9px; cursor: pointer;
+    border: 1px solid transparent; white-space: nowrap; min-height: 40px;
+  }
+  .confirm-bar .cb-confirm { background: #16a34a; color: #fff; }
+  .confirm-bar .cb-confirm:hover { background: #15803d; }
+  .confirm-bar .cb-confirm:disabled { background: #9ca3af; cursor: default; }
+  .confirm-bar .cb-new { background: #fff; color: #275c36; border-color: #bcd9bc; }
+  .confirm-bar .cb-new:hover { background: #eef6ee; }
+
+  /* ══════════════════════════════════════════════════════════════
+     统一成「旅行档案」的纸感风格（覆盖上面的紫渐变旧配色）
+     纸白底 + 浅灰块 + 细边 + 绿色主色，不靠阴影和大色块
+     ══════════════════════════════════════════════════════════════ */
+  body {
+    background: #ffffff;
+    color: #191918;
+    padding: 0 24px 80px;
+    font-size: 14px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1120px; }
+
+  .header { text-align: center; padding: 46px 0 30px; }
+  .hero-art { width: 190px; height: 110px; margin: 0 auto 6px; display: block; }
+  .hero-kicker {
+    font-size: 10.5px; letter-spacing: 3px; color: #9b9a97;
+    text-transform: uppercase; margin-bottom: 4px;
+  }
+  .header h1 {
+    color: #191918; font-size: 40px; font-weight: 700;
+    letter-spacing: 1px; margin: 0 0 10px;
+  }
+  .header p { color: #5c5b57; font-size: 15px; letter-spacing: 2px; margin: 0; }
+  .header .badge {
+    display: inline-block; margin-top: 14px; font-size: 11.5px;
+    color: #5c5b57; background: #f7f7f5; border: 1px solid #e9e9e7;
+    border-radius: 99px; padding: 4px 12px; letter-spacing: 1px;
+  }
+
+  .card {
+    background: #f7f7f5; border-radius: 10px; padding: 18px 24px;
+    box-shadow: none; margin-bottom: 14px;
+  }
+  .sec-title {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 600; color: #5c5b57;
+    padding-bottom: 10px; margin-bottom: 14px;
+    border-bottom: 1px solid #e9e9e7;
+  }
+  .days-badge {
+    margin-left: auto; font-size: 11.5px; font-weight: 600;
+    color: #226a45; background: #ffffff; border: 1px solid #e9e9e7;
+    border-radius: 99px; padding: 1px 9px;
+  }
+  .field label { font-size: 12.5px; color: #5c5b57; margin-bottom: 6px; }
+  .hint { font-size: 11.5px; color: #9b9a97; }
+  .req { color: #a52748; }
+
+  input[type="text"], input[type="date"], input[type="datetime-local"], input[type="number"], select, textarea {
+    border: 1px solid #e0e0dd; border-radius: 8px;
+    padding: 9px 12px; font-size: 13.5px; color: #191918; background: #ffffff;
+  }
+  input:focus, select:focus, textarea:focus { border-color: #226a45; }
+  input[readonly] {
+    background: #ffffff; border-color: #e9e9e7;
+    color: #5c5b57; font-weight: 600;
+  }
+
+  .pace-group label {
+    font-size: 13px; color: #5c5b57; border: 1px solid #e6e6e3;
+    border-radius: 8px; background: #ffffff;
+  }
+  .pace-group label:has(input:checked) { border-color: #226a45; background: #eef4ef; }
+  .pace-group input:checked + span { color: #1f5c3c; font-weight: 600; }
+  .chips label {
+    font-size: 12.5px; color: #5c5b57; border: 1px solid #e6e6e3;
+    border-radius: 99px; background: #ffffff;
+  }
+  .chips label:has(input:checked) { border-color: #226a45; background: #eef4ef; color: #1f5c3c; font-weight: 600; }
+
+  .gen-btn {
+    background: #226a45; border-radius: 8px; padding: 13px 0;
+    font-size: 15px; box-shadow: none; margin: 6px 0 18px;
+  }
+  .gen-btn:hover:not(:disabled) { background: #1f5c3c; filter: none; }
+  .gen-btn:disabled { background: #c8d3cc; filter: none; box-shadow: none; }
+
+  .result {
+    background: #ffffff; border: 1px solid #e9e9e7; border-radius: 10px;
+    padding: 18px 22px; box-shadow: none;
+  }
+  .result-empty { color: #9b9a97; }
+  .result-note { color: #9b9a97; }
+  .result-note.action-note {
+    color: #1f5c3c; background: #eef4ef;
+    border-left: 3px solid #226a45; border-radius: 6px;
+  }
+  .result-note.action-note .bad { color: #a52748; }
+  /* 后台整理中：琥珀色，和"已删除/已加入"那条绿回执区分开 */
+  .result-note.busy-note {
+    color: #8a5a12; background: #fdf6e3; border-left: 3px solid #c08a2e;
+    padding: 8px 11px; border-radius: 8px;
+  }
+
+  .stats .stat {
+    background: #ffffff; border: 1px solid #e9e9e7; border-radius: 8px;
+  }
+  .stat b { color: #191918; }
+  .stat span { color: #9b9a97; }
+
+  .page-bar {
+    background: rgba(255, 255, 255, .96); border: 1px solid #e9e9e7;
+    border-radius: 10px; box-shadow: none;
+  }
+  .back-btn {
+    background: #ffffff; color: #226a45; border: 1px solid #cdd8d1;
+    border-radius: 99px;
+  }
+  .back-btn:hover { background: #eef4ef; border-color: #b9c9bf; }
+  .pb-title { color: #191918; }
+  .pb-sub { color: #9b9a97; }
+
+  .day { border: 1px solid #e9e9e7; border-radius: 8px; }
+  .day-head {
+    background: #f7f7f5; border-bottom: 1px solid #e9e9e7;
+    font-size: 13.5px; color: #191918;
+  }
+  .day-head:hover { background: #f1f1ef; }
+  .day-head .date { color: #5c5b57; }
+  .day-head .sum { color: #9b9a97; }
+  .day-head .caret { color: #9b9a97; }
+  .day-note { background: #fdf6e8; color: #7a5210; border-radius: 6px; }
+  .spot { border-bottom: 1px dashed #efefec; }
+  .spot .idx { background: #eef4ef; color: #226a45; }
+  .spot .name { color: #191918; }
+  .spot .meta { color: #5c5b57; }
+  .spot .note { color: #5c5b57; }
+  .spot .del { color: #a52748; background: #fdf3f4; border-color: #eccfd3; }
+  .spot .del:hover { background: #f8e6e9; border-color: #dbb3b9; }
+  .spot .del.armed { background: #a52748; border-color: #a52748; }
+
+  .map-card { background: #ffffff; border: 1px solid #e9e9e7; border-radius: 10px; }
+  .map-head { color: #191918; }
+  .map-sub { color: #9b9a97; }
+  .route-map { background: #f3f0e7; }
+  .map-legend { color: #5c5b57; }
+
+  .wx {
+    background: #f7f7f5; border: 1px solid #e9e9e7;
+    border-radius: 8px;
+  }
+  .wx-title { color: #226a45; }
+  .wx-day { border-bottom: 1px dashed #e9e9e7; }
+  .wx-date { color: #191918; }
+  .wx-main { color: #5c5b57; }
+  .wx-advice { color: #5c5b57; }
+
+  .confirm-bar { border-radius: 9px; }
+  .confirm-bar .cb-btn { border-radius: 8px; }
+  .confirm-bar .cb-confirm { background: #226a45; }
+  .confirm-bar .cb-confirm:hover { background: #1f5c3c; }
+  .confirm-bar .cb-confirm:disabled { background: #c8d3cc; }
+  .confirm-bar .cb-new { color: #275c36; border-color: #bcd9bc; }
+  .confirm-bar .cb-new:hover { background: #eef6ee; }
+
+  .toast {
+    background: #191918; color: #f5f5f3; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  }
+  .loading { color: #5c5b57; }
+  .spinner { border-color: #e6ebe7; border-top-color: #226a45; }
+  .warn-bar {
+    background: #fdf6e8; border: 1px solid #e8d3a3; color: #7a5210;
+    border-radius: 8px;
+  }
+  .msg-error {
+    background: #fdf3f4; border: 1px solid #eccfd3; color: #a52748;
+    border-radius: 8px;
+  }
+  .msg-error .code { color: #7c2138; }
+
+  /* ══════════════════════════════════════════════════════════════
+     视觉 v3：把「旅行手账」的纸感做实
+     1) 暖纸底色 + 白卡悬浮：卡片从纸上"浮起来"，不再是一片灰白
+     2) 天卡左侧色条 = 地图标记 = 图例圆点，三处同一套 DAY_COLORS
+     3) 标题衬线、正文无衬线：像一本手账的封面和内页
+     只改样式；DOM 上只多了一个 data-day（给天卡挑颜色用）
+     ══════════════════════════════════════════════════════════════ */
+  :root {
+    --ink: #1d201a;
+    --ink-2: #565a52;
+    --ink-3: #8d9088;
+    --paper: #f4f1e8;
+    --paper-2: #faf8f1;
+    --line: #e4dfd1;
+    --green: #226a45;
+    --green-d: #1c5839;
+    --green-t: #eef4ef;
+    --radius: 14px;
+  }
+
+  body {
+    background-color: var(--paper);
+    background-image: radial-gradient(rgba(116, 104, 74, .055) 1px, transparent 1.4px);
+    background-size: 22px 22px;
+    color: var(--ink);
+  }
+  .wrap { max-width: 1060px; }
+
+  /* 头部：从"应用标题"变成"手账封面" */
+  .header { padding: 52px 0 34px; }
+  .header h1 {
+    font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+    font-size: 42px; font-weight: 700; letter-spacing: 5px;
+    color: var(--ink); margin: 2px 0 12px;
+  }
+  .header p { color: var(--ink-2); font-size: 14px; letter-spacing: 3px; }
+  .header .badge {
+    background: #fffdf6; border: 1px solid var(--line); color: var(--ink-2);
+    border-radius: 6px; letter-spacing: 1px; padding: 5px 12px;
+  }
+  .hero-art { opacity: .92; margin-bottom: 8px; }
+
+  /* 卡片：白纸浮在米色底上，投影极轻，只负责分层 */
+  .card, .result, .map-card {
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 1px 2px rgba(72, 60, 30, .05), 0 10px 22px -14px rgba(72, 60, 30, .22);
+  }
+  .card { padding: 20px 24px; margin-bottom: 16px; }
+
+  /* 小节标题：左侧绿条替代通栏横线，像手账里的一节 */
+  .sec-title {
+    border-bottom: 0; border-left: 3px solid var(--green);
+    padding: 0 0 0 10px; margin-bottom: 16px;
+    font-size: 13.5px; font-weight: 600; letter-spacing: 1.2px; color: var(--ink);
+  }
+  .sec-title .ic { display: inline-flex; width: 15px; height: 15px; color: var(--green); }
+  /* 徽章带上日期后变宽，窄屏不许折行，日期段主动收掉 */
+  .sec-title > span { white-space: nowrap; }
+  @media (max-width: 380px) {
+    .days-badge .md { display: none; }
+  }
+
+  /* 输入控件：纸色描边 + focus 一圈绿光 */
+  input[type="text"], input[type="date"], input[type="datetime-local"],
+  input[type="number"], select, textarea {
+    background: #fff; border: 1px solid #ddd7c8; border-radius: 10px;
+    padding: 10px 12px; color: var(--ink);
+    box-shadow: inset 0 1px 2px rgba(90, 78, 48, .03);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px rgba(34, 106, 69, .13);
+  }
+  .field label { color: var(--ink-2); letter-spacing: .4px; }
+  .hint { color: var(--ink-3); }
+
+  /* 节奏 / 偏好胶囊：圆角标签；原生圆点、方框藏起来，选中靠填绿 + ✓ 表达 */
+  .pace-group label, .chips label {
+    position: relative; border-radius: 999px; padding: 7px 15px;
+    font-size: 13px; transition: all .15s;
+  }
+  .pace-group label input, .chips label input {
+    position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;
+  }
+  .pace-group label:has(input:focus-visible),
+  .chips label:has(input:focus-visible) { box-shadow: 0 0 0 3px rgba(34, 106, 69, .18); }
+  .pace-group label:has(input:checked),
+  .chips label:has(input:checked) {
+    background: var(--green); border-color: var(--green); color: #fff;
+  }
+  .pace-group input:checked + span, .chips label:has(input:checked) span { color: #fff; }
+  .chips label:has(input:checked)::after { content: "✓"; font-size: 11px; margin-left: 6px; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--green); }
+  #use_rag { width: 15px; height: 15px; flex: none; margin: 0; cursor: pointer; }
+
+  /* 偏好设置：节奏在左、偏好在右，一行排完，不留右半幅空白 */
+  .pref-grid { gap: 28px; align-items: flex-start; }
+  .pref-grid > .field:first-child { flex: 0 0 224px; min-width: 0; }
+  .pref-grid > .field:last-child { flex: 1 1 520px; min-width: 0; }
+
+  /* 主按钮：收成居中的墨绿胶囊，右侧一枚箭头 */
+  .gen-btn {
+    width: min(360px, 100%); margin: 8px auto 22px; padding: 14px 0;
+    position: relative; border-radius: 999px; font-size: 15.5px; letter-spacing: 3px;
+    box-shadow: 0 10px 22px -10px rgba(34, 106, 69, .55);
+    transition: background .15s, transform .12s, box-shadow .15s;
+  }
+  .gen-btn::after {
+    content: "→"; position: absolute; right: 24px; top: 50%; transform: translateY(-50%);
+    font-size: 15px; letter-spacing: 0; opacity: .85;
+  }
+  .gen-btn:disabled::after { content: none; }
+  .gen-btn:hover:not(:disabled) {
+    background: var(--green-d); transform: translateY(-1px);
+    box-shadow: 0 14px 26px -10px rgba(34, 106, 69, .6);
+  }
+  .gen-btn:active:not(:disabled) { transform: translateY(1px); }
+
+  /* 窄屏：基础版没有媒体查询，两栏偏好和 42px 标题在这里收回来 */
+  @media (max-width: 880px) {
+    .pref-grid > .field { flex: 1 1 100%; }
+    .header { padding: 34px 0 26px; }
+    .header h1 { font-size: 30px; letter-spacing: 3px; }
+  }
+
+  .result { padding: 20px 24px; }
+
+  /* 概览：四张灰格并成一条「数据带」，数字用衬线 */
+  .stats {
+    background: var(--paper-2); border: 1px solid #eee8d8;
+    border-radius: 12px; padding: 12px 6px; gap: 0; overflow: hidden;
+    margin-bottom: 14px;
+  }
+  .stats .stat {
+    border: 0; background: transparent; border-radius: 0;
+    padding: 2px 6px; flex: 1 1 90px;
+  }
+  .stats .stat + .stat { border-left: 1px dashed #e2dccb; }
+  .stat b {
+    font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+    font-size: 24px; font-weight: 700; color: var(--green); line-height: 1.25;
+  }
+  .stat span { font-size: 11px; letter-spacing: 1px; color: var(--ink-3); }
+
+  /* 逐日卡片：左侧色条和地图标记、图例圆点同一套色 */
+  .day {
+    border: 1px solid var(--line); border-left: 5px solid var(--green);
+    border-radius: 12px; margin-bottom: 12px; background: #fff;
+    box-shadow: 0 1px 2px rgba(72, 60, 30, .04);
+  }
+  .day[data-day="1"] { border-left-color: #4d7fba; }
+  .day[data-day="2"] { border-left-color: #226a45; }
+  .day[data-day="3"] { border-left-color: #93560c; }
+  .day[data-day="4"] { border-left-color: #a52748; }
+  .day[data-day="5"] { border-left-color: #6b3fa0; }
+  .day[data-day="6"] { border-left-color: #3d7d7a; }
+  .day[data-day="7"] { border-left-color: #86643b; }
+  .day[data-day="8"] { border-left-color: #8a4b2b; }
+  .day-head {
+    background: transparent; border-bottom: 1px solid #efebdf;
+    font-size: 14px; padding: 11px 14px;
+  }
+  .day-head:hover { background: #fbf9f3; }
+  .day-head .date, .day-head .sum, .day-head .caret { color: var(--ink-3); }
+  .day-head .date { font-size: 11.5px; letter-spacing: .5px; }
+  .day.closed .day-head { border-bottom: 0; }
+  .day-body { padding: 12px 16px 14px; }
+  .day-note { background: #fbf3e2; color: #7a5210; border-radius: 8px; }
+
+  /* 景点行：行高松一点；序号用中性墨色小圆章，不跟当天色条抢眼 */
+  .spot { padding: 8px 0; }
+  .spot .idx { background: #f6f4ec; color: #565a52; border: 1px solid #e7e2d4; }
+  .spot .name { font-size: 14px; letter-spacing: .3px; }
+  .spot .meta { color: var(--ink-3); }
+
+  /* 地图卡：与其它卡同一圆角和描边；地图本体也收一点圆角 */
+  .map-card { padding: 14px 16px 12px; margin-bottom: 14px; }
+  .map-head { font-size: 13px; letter-spacing: 1px; }
+  .route-map {
+    height: 360px; border-radius: 10px; background: #efece0;
+    box-shadow: inset 0 0 0 1px rgba(60, 50, 24, .06);
+  }
+
+  /* 天气：纸色块，不再用天蓝 */
+  .wx { background: var(--paper-2); border: 1px solid #eee8d8; border-radius: 10px; }
+  .wx-title { color: var(--green); letter-spacing: .5px; }
+
+  /* 顶栏：半透明白 + 模糊，滚动时压在内容上但不遮字 */
+  .page-bar {
+    border-radius: 12px; border-color: var(--line);
+    background: rgba(255, 255, 255, .86);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  }
+  .pb-title { font-size: 15.5px; letter-spacing: .4px; }
+
+  .toast { background: #22301f; border-radius: 10px; box-shadow: 0 10px 26px rgba(20, 26, 18, .3); }
+  .confirm-bar { border-radius: 12px; }
+  .result-empty, .loading { color: var(--ink-2); }
+
+  /* ── embed=1：嵌进「旅行档案」计划页时的形态 ──
+     那一页已经有自己的标题和分区头，这里再叠一个封面头就重复了；
+     底色调成档案页内容面板的 #f7f7f5，两边接缝看不出来 */
+  html[data-embed="1"] body {
+    background-color: #f7f7f5;
+    background-image: none;
+    padding: 0 0 2px;
+  }
+  html[data-embed="1"] .wrap { max-width: 1120px; padding: 0 6px; }
+  html[data-embed="1"] .header { display: none; }
+
+</style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+<div class="wrap">
+  <!-- 两屏：表单页 → 结果页。切屏只改 display，URL 不变、不刷新 -->
+  <div id="view-form" class="view">
+  <div class="header">
+    <svg class="hero-art" viewBox="0 0 190 110" fill="none" stroke="#191918" stroke-width="1.4">
+      <path d="M8 88h174" stroke="#c9c8c4" />
+      <path d="M40 88 L74 40 L108 88" />
+      <path d="M64 62 L74 50 L84 62" stroke="#9b9a97" />
+      <path d="M96 88 L124 56 L152 88" />
+      <circle cx="150" cy="34" r="11" stroke="#191918" />
+      <path d="M150 22v-7M150 53v-7M139 34h-7M168 34h-7" stroke="#9b9a97" />
+      <path d="M28 88v-26" />
+      <rect x="18" y="52" width="34" height="12" rx="2" stroke="#191918" />
+      <text x="24" y="61" font-size="8" fill="#191918" stroke="none" font-family="sans-serif">旅程</text>
+      <circle cx="22" cy="96" r="1.6" fill="#191918" stroke="none" />
+      <circle cx="70" cy="99" r="1.2" fill="#191918" stroke="none" />
+      <circle cx="132" cy="97" r="1.5" fill="#191918" stroke="none" />
+    </svg>
+    <div class="hero-kicker">Travel Planner</div>
+    <h1>迎接下一次美好~</h1>
+    <p>让每一次出行都完美无忧</p>
+    <span class="badge">约 30–60 秒，出一版可改的行程</span>
+  </div>
+
+  <div id="file-warn" class="warn-bar" style="display:none;">
+    当前是用本地文件方式打开的，浏览器会拦截对后端的请求。请先启动服务，再访问
+    <b>http://127.0.0.1:8010/ui/layout_preview.html</b>。
+  </div>
+
+  <form id="trip-form" onsubmit="return false;">
+    <!-- 目的地与日期 -->
+    <div class="card">
+      <div class="sec-title"><span class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 14.2s5.4-4.9 5.4-8.2a5.4 5.4 0 1 0-10.8 0c0 3.3 5.4 8.2 5.4 8.2z"/><circle cx="8" cy="6" r="1.9"/></svg></span><span>目的地与日期</span><span class="days-badge" id="days-badge">共 3 天</span></div>
+      <div class="row">
+        <div class="field">
+          <label>目的地城市<span class="req">*</span></label>
+          <input type="text" id="city" required list="city-list" maxlength="50" placeholder="例如：广州">
+          <!-- 联想用的候选，不限制输入：列表之外的城市名也能直接打 -->
+          <datalist id="city-list">
+            <option value="广州"></option><option value="北京"></option><option value="上海"></option>
+            <option value="杭州"></option><option value="成都"></option><option value="西安"></option>
+            <option value="厦门"></option><option value="三亚"></option><option value="重庆"></option>
+            <option value="苏州"></option><option value="南京"></option><option value="长沙"></option>
+          </datalist>
+        </div>
+        <div class="field">
+          <label>出发时间<span class="req">*</span></label>
+          <input type="datetime-local" id="start" required>
+        </div>
+        <div class="field">
+          <label>返程时间<span class="req">*</span></label>
+          <input type="datetime-local" id="end" required>
+        </div>
+      </div>
+      <div class="hint">日期决定玩几天，出发和返程时刻会算进当天的交通时间。</div>
+    </div>
+
+    <!-- 偏好设置 -->
+    <div class="card">
+      <div class="sec-title"><span class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 4.2h12M2 11.8h12"/><circle cx="5.6" cy="4.2" r="1.9"/><circle cx="10.4" cy="11.8" r="1.9"/></svg></span><span>偏好设置</span></div>
+      <div class="row pref-grid">
+        <div class="field">
+          <label>节奏</label>
+          <div class="pace-group">
+            <label><input type="radio" name="pace" value="relaxed"><span>放松</span></label>
+            <label><input type="radio" name="pace" value="normal" checked><span>正常</span></label>
+            <label><input type="radio" name="pace" value="intense"><span>紧凑</span></label>
+          </div>
+          <div class="hint">放松时每天少排几个点，紧凑时多走几处</div>
+        </div>
+        <div class="field">
+          <label>旅行偏好</label>
+          <div class="chips">
+            <label><input type="checkbox" name="styles" value="亲子"><span>亲子</span></label>
+            <label><input type="checkbox" name="styles" value="文艺"><span>文艺</span></label>
+            <label><input type="checkbox" name="styles" value="美食" checked><span>美食</span></label>
+            <label><input type="checkbox" name="styles" value="摄影"><span>摄影</span></label>
+            <label><input type="checkbox" name="styles" value="自然"><span>自然</span></label>
+            <label><input type="checkbox" name="styles" value="历史" checked><span>历史</span></label>
+            <label><input type="checkbox" name="styles" value="购物"><span>购物</span></label>
+            <label><input type="checkbox" name="styles" value="夜生活"><span>夜生活</span></label>
+          </div>
+          <div class="hint" id="styles-hint">最多选 5 个</div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:16px;">
+        <div class="field" style="flex:1 1 100%;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#5c5b57;">
+            <input type="checkbox" id="use_rag" checked>
+            <span>参考当地游记攻略（更贴合本地玩法，会稍慢一些）</span>
+          </label>
+          <div class="hint" id="rag-hint">目前已收录广州的游记；其他城市暂时没有可参考的内容</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 额外要求 -->
+    <div class="card">
+      <div class="sec-title"><span class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.4 3.2h11.2a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H2.4a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1z"/><path d="M4.4 6.6h7.2M4.4 9.4h4.6"/></svg></span><span>额外要求</span></div>
+      <textarea id="extra" placeholder="请输入您的额外要求，例如：想去看升旗、需要无障碍设施、对海鲜过敏等…"></textarea>
+    </div>
+
+    <div id="form-msg" class="form-msg" style="display:none;"></div>
+    <button type="button" class="gen-btn" id="gen">生成行程计划</button>
+  </form>
+  </div>
+
+  <!-- 结果页：生成成功后整屏切到这一屏，视觉上"换了一个页面"，地址栏不动 -->
+  <div id="view-result" style="display:none;">
+    <div class="page-bar">
+      <button type="button" class="back-btn" id="back-btn">← 返回修改</button>
+      <div class="pb-main">
+        <div class="pb-title" id="page-title">行程结果</div>
+        <div class="pb-sub" id="page-sub"></div>
+      </div>
+    </div>
+
+  <div class="result" id="result">
+    <div class="result-empty">填完上面的表单，点「生成行程计划」。大约 30–60 秒会出一版能逐天修改的行程。</div>
+  </div>
+
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/ui/common.js"></script>
+<script src="/ui/auth.js"></script>
+<script>
+(function () {
+  var API_TRIPS = '/api/v1/trips/';
+
+  var startEl = document.getElementById('start');
+  var endEl = document.getElementById('end');
+  var daysBadge = document.getElementById('days-badge');
+  var resultEl = document.getElementById('result');
+  var btn = document.getElementById('gen');
+  var warnEl = document.getElementById('file-warn');
+  var ragEl = document.getElementById('use_rag');
+  var cityEl = document.getElementById('city');
+  var ragHint = document.getElementById('rag-hint');
+  var stylesHint = document.getElementById('styles-hint');
+  var formView = document.getElementById('view-form');
+  var resultView = document.getElementById('view-result');
+  var backBtn = document.getElementById('back-btn');
+  var pageTitle = document.getElementById('page-title');
+  var pageSub = document.getElementById('page-sub');
+  var formMsg = document.getElementById('form-msg');
+
+  var currentTripId = 0; // 当前展示的行程 id，删/加点、后台整理轮询都要用
+  var currentTrip = null; // 当前这一版完整数据（地图加点要拿它的 days 填天数下拉）
+  var mapPick = null;     // 地图上刚点的位置 {lat, lng}；null = 没在选
+  // 这一版是否只读：只看行程结束没结束，和确认状态无关。
+  // 结束日期来自后端，不能只在内存里记：刷新、换设备打开都要一致
+  var lockedTrip = false;
+  var lastWeather = null; // 删/加点的响应不带天气，用它兜住上一次的
+  var formScroll = 0; // 切到结果页前表单页滚到哪了，返回时滚回原处
+
+  // 表单页和结果页都在这一个文档里，靠 display 互斥：不新开窗口、不改 location、
+  // 不刷新，所以已经填过的表单值自然留着，浏览器刷新才会丢。
+  function setPage(title, sub) {
+    if (pageTitle) pageTitle.textContent = title;
+    if (pageSub) pageSub.textContent = sub || '';
+  }
+
+  function showResult(title, sub) {
+    formScroll = window.scrollY;
+    if (typeof title === 'string') setPage(title, sub);
+    formView.style.display = 'none';
+    resultView.style.display = 'block';
+    window.scrollTo(0, 0);
+  }
+
+  function showForm() {
+    resultView.style.display = 'none';
+    formView.style.display = 'block';
+    backBtn.textContent = '← 返回修改'; // 回到表单后，这一屏的返回键重新只是"回表单"
+    window.scrollTo(0, formScroll);
+    forgetTrip(); // 回表单页就不再记着那条行程，否则刷新又弹回结果页
+  }
+
+  // ── 嵌在「旅行档案」计划页里时（embed=1），把自己的高度报给外层 ──
+  // 内页量自己的高度最准；外层拿它设 iframe，高了就让外层那一页滚，别把"生成"按钮切掉
+  if (document.documentElement.getAttribute('data-embed') === '1') {
+    var formEl = document.getElementById('trip-form');
+    var reportHeight = function () {
+      var inForm = formView.style.display !== 'none';
+      var h = inForm && formEl ? Math.ceil(formEl.getBoundingClientRect().bottom) + 16 : 0;
+      try { window.parent.postMessage({ plannerH: h }, '*'); } catch (e) { /* 忽略 */ }
+    };
+    if (window.ResizeObserver && formEl) { new ResizeObserver(reportHeight).observe(formEl); }
+    window.addEventListener('load', reportHeight);
+    if (document.fonts && document.fonts.ready) { document.fonts.ready.then(reportHeight); }
+  }
+
+  // ── 刷新恢复 ────────────────────────────────────────────────────────────
+  // 生成成功后把行程 id 写进地址栏（#trip=18）。刷新时按它读回同一条行程，
+  // 不用再把 30–60 秒的生成流程走一遍。
+  function tripUrl(id) {
+    return API_TRIPS.replace(/\/+$/, '') + '/' + id;
+  }
+
+  // 用 replaceState 而不是直接改 location.hash：不新增浏览历史，也不会触发 hashchange
+  function rememberTrip(id) {
+    if (!id) return;
+    var want = '#trip=' + id;
+    if (location.hash === want) return;
+    if (history.replaceState) history.replaceState(null, '', want);
+    else location.hash = want;
+  }
+
+  function forgetTrip() {
+    if (!location.hash) return;
+    if (history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+  }
+
+  // 返回 true 表示已经在读库了，不必再停在空的表单页
+  function restoreFromHash() {
+    var m = /#trip=(\d+)/.exec(location.hash || '');
+    if (!m) return false;
+    var id = Number(m[1]);
+    resultEl.innerHTML = '<div class="loading"><span class="spinner"></span>' +
+      '<span>正在从数据库读取行程 #' + id + '…</span></div>';
+    showResult('正在读取行程 #' + id + '…', '刷新后从库里读回，不用重新生成');
+    requestJson(tripUrl(id), 'GET')
+      .then(function (r) {
+        if (!r.ok) {
+          showHttpError(r);
+          setPage('读取行程失败', '这条行程可能已经被删掉了，点「返回修改」重新生成一份');
+          return;
+        }
+        renderTrip(r.body);
+      })
+      .catch(function (err) {
+        showNetworkError(err);
+        setPage('请求没有发出去', '点「返回修改」回到表单页，检查服务是否启动');
+      });
+    return true;
+  }
+
+  // 校验没过的提示要留在表单页：写进结果区用户根本看不到（还没切屏）
+  function showFormError(detail, code, hint) {
+    formMsg.style.display = 'block';
+    formMsg.innerHTML =
+      '<div class="msg-error"><div><b>先别急着生成：</b>' + esc(detail) + '</div>' +
+      (code ? '<div class="code">error_code = ' + esc(code) + '</div>' : '') +
+      (hint ? '<div style="color:#7f1d1d;margin-top:6px;">' + esc(hint) + '</div>' : '') +
+      '</div>';
+    if (formMsg.scrollIntoView) formMsg.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  // 本地文件打开时，浏览器把源当成 null，请求后端必被拦；提前提示，别让用户对着报错猜
+  if (location.protocol === 'file:') {
+    warnEl.style.display = 'block';
+  }
+
+  // datetime-local 的值形如 2026-11-18T09:00，日期部分固定前 10 位、时间部分第 11~15 位
+  function dateOf(v) {
+    return (v || '').slice(0, 10);
+  }
+
+  function timeOf(v) {
+    return (v || '').slice(11, 16);
+  }
+
+  function daysBetween(a, b) {
+    if (!a || !b) return 0;
+    var s = new Date(dateOf(a) + 'T00:00:00');
+    var e = new Date(dateOf(b) + 'T00:00:00');
+    if (isNaN(s) || isNaN(e)) return 0;
+    return Math.max(Math.round((e - s) / 86400000) + 1, 0);
+  }
+
+  function refreshDays() {
+    var n = daysBetween(startEl.value, endEl.value);
+    if (!daysBadge) return;
+    var hasBoth = startEl.value && endEl.value;
+    if (n > 0) {
+      // 徽章带上具体日期，比单说"共 N 天"更像一张行程单；窄屏再收掉日期只留天数
+      var d1 = dateOf(startEl.value).slice(5).replace('-', '/');
+      var d2 = dateOf(endEl.value).slice(5).replace('-', '/');
+      daysBadge.innerHTML = '<span class="md">' + d1 + '–' + d2 + ' · </span>' +
+        n + ' 天' + (n > 1 ? ' ' + (n - 1) + ' 晚' : '');
+    } else {
+      daysBadge.textContent = hasBoth ? '日期有误' : '待选日期';
+    }
+    daysBadge.style.background = n > 0 ? '#eef4ef' : '#fdf3f4';
+    daysBadge.style.color = n > 0 ? '#226a45' : '#a52748';
+  }
+  // 默认日期跟着"今天"走：写死日期过几天就变成过去时间，会排出一份"昨天出发"的行程
+  function pad2(n) {
+    return n < 10 ? '0' + n : '' + n;
+  }
+
+  function stampLocal(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+      'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  (function initDates() {
+    var today = new Date();
+    var base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    var s = new Date(base.getTime() + 86400000);
+    s.setHours(9, 0, 0, 0);
+    var e = new Date(base.getTime() + 2 * 86400000);
+    e.setHours(18, 0, 0, 0);
+    startEl.value = stampLocal(s);
+    endEl.value = stampLocal(e);
+    startEl.min = dateOf(stampLocal(base));
+    endEl.min = dateOf(startEl.value);
+  })();
+
+  startEl.addEventListener('change', function () {
+    // 返程不能早于出发：把下界顶上去，浏览器自己就会拦
+    endEl.min = dateOf(startEl.value);
+    refreshDays();
+  });
+  endEl.addEventListener('change', refreshDays);
+  refreshDays();
+
+  function picked(name) {
+    return Array.prototype.slice
+      .call(document.querySelectorAll('input[name="' + name + '"]:checked'))
+      .map(function (el) { return el.value; });
+  }
+
+  // "2026-11-22T11:47:17" → "2026-11-22 11:47"，状态条里给人看的时间
+  function fmtTime(iso) {
+    return String(iso || '').replace('T', ' ').slice(0, 16);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  // 后端只收一句话，所以把表单拼成一段信息完整的话 —— 话越全，LLM 抽槽越不容易丢字段
+  var PACE_TEXT = { relaxed: '节奏放松', normal: '节奏正常', intense: '节奏紧凑' };
+
+  // 展示用：把后端枚举翻成人话，别把 normal / relaxed 直接甩给用户
+  var PACE_LABEL = { relaxed: '放松', normal: '正常', intense: '紧凑' };
+
+  function buildUserInput(p) {
+    var parts = [];
+
+    // 天数由日期定；几点出发/返程单独说，后端只认 YYYY-MM-DD 的日期，时段作为需求文字带进去
+    var head = p.start_date + ' 到 ' + p.end_date + ' 去' + p.destination + '玩 ' + p.days + ' 天';
+    if (p.start_time && p.end_time) {
+      head += p.days === 1
+        ? '（' + p.start_time + ' 到 ' + p.end_time + '）'
+        : '（第一天 ' + p.start_time + ' 出发，最后一天 ' + p.end_time + ' 返程）';
+    } else if (p.start_time) {
+      head += '（第一天 ' + p.start_time + ' 出发）';
+    } else if (p.end_time) {
+      head += '（最后一天 ' + p.end_time + ' 返程）';
+    }
+    parts.push(head);
+
+    parts.push(PACE_TEXT[p.pace] || '节奏正常');
+    if (p.styles.length) parts.push('喜欢' + p.styles.join('、'));
+    if (p.special_requirements) parts.push('额外要求：' + p.special_requirements);
+    return parts.join('，') + '。';
+  }
+
+  function collect() {
+    return {
+      destination: document.getElementById('city').value.trim(),
+      start_date: dateOf(startEl.value),
+      end_date: dateOf(endEl.value),
+      start_time: timeOf(startEl.value),
+      end_time: timeOf(endEl.value),
+      days: daysBetween(startEl.value, endEl.value),
+      pace: (document.querySelector('input[name="pace"]:checked') || {}).value || 'normal',
+      styles: picked('styles'),
+      special_requirements: document.getElementById('extra').value.trim()
+    };
+  }
+
+  // 表单值 → 后端的 datetime 字符串。日期没填就返回 null（后端当没给）
+  function stamp(dateStr, timeStr) {
+    if (!dateStr) return null;
+    return dateStr + 'T' + (timeStr || '00:00');
+  }
+
+  // 把 collect() 的结果映射成 TripCreateRequest 的字段。
+  // 空值一律给 null：后端 extra="forbid"，只认这几个键，且 null 会被剔除
+  function formFields(p) {
+    return {
+      destination: p.destination || null,
+      start_date: stamp(p.start_date, p.start_time),
+      end_date: stamp(p.end_date, p.end_time),
+      pace: p.pace || null,
+      styles: p.styles && p.styles.length ? p.styles : null,
+      special_requirements: p.special_requirements || null
+    };
+  }
+
+  function showError(detail, code, extra) {
+    resultEl.innerHTML =
+      '<div class="msg-error"><div><b>生成失败：</b>' + esc(detail) + '</div>' +
+      (code ? '<div class="code">error_code = ' + esc(code) + '</div>' : '') +
+      (extra ? '<div style="color:#7f1d1d;margin-top:6px;">' + esc(extra) + '</div>' : '') +
+      '</div>';
+  }
+
+  function weatherHtml(w) {
+    if (!w || !w.days || !w.days.length) return '';
+    var rows = w.days
+      .map(function (d) {
+        var bits = [];
+        if (d.condition) bits.push(esc(d.condition));
+        if (typeof d.temp_low === 'number' && typeof d.temp_high === 'number') {
+          bits.push(d.temp_low + '~' + d.temp_high + '℃');
+        }
+        if (d.precipitation_prob) bits.push('降水 ' + d.precipitation_prob + '%');
+        if (d.wind) bits.push(esc(d.wind));
+        return (
+          '<div class="wx-day">' +
+          '<span class="wx-date">' + esc(d.travel_date || d.date || '') + '</span>' +
+          '<span class="wx-main">' + bits.join(' · ') + '</span>' +
+          (d.advice ? '<span class="wx-advice">' + esc(d.advice) + '</span>' : '') +
+          '</div>'
+        );
+      })
+      .join('');
+    return (
+      '<div class="wx"><div class="wx-title">🌤 ' +
+      esc(w.city || '') +
+      ' 天气预报</div>' + rows + '</div>'
+    );
+  }
+
+  function spotHtml(s, i, day) {
+    var meta = [];
+    if (s.duration_minutes) meta.push(Math.round(s.duration_minutes / 60 * 10) / 10 + ' 小时');
+    meta.push(s.ticket_price > 0 ? '¥' + s.ticket_price : '免费');
+    if (s.category) meta.push(s.category);
+    // data-day / data-idx 就是后端定位一个景点要的两个坐标：第几天、当天第几个（从 0 数）
+    // 已结束的行程是归档：连删除入口都不给（后端也会 409，这里是第一道拦截）
+    var del = lockedTrip ? '' : '<button type="button" class="del" data-day="' + day + '" data-idx="' + i +
+      '" title="从这一天里删掉这个景点">×</button>';
+    return '<div class="spot">' +
+      '<span class="idx">' + (i + 1) + '</span>' +
+      '<span class="name">' + esc(s.name) + '</span>' +
+      '<span class="meta">' + esc(meta.join(' · ')) + '</span>' +
+      del +
+      (s.note ? '<span class="note">' + esc(s.note) + '</span>' : '') +
+      '</div>';
+  }
+
+  // ── 路线地图 ─────────────────────────────────────────────────
+  // 数据来源：spots 里的 lat/lng 是高德 POI 的真实坐标（GCJ-02），
+  // 底图也用高德瓦片，两边同一套基准，所以不做任何坐标转换。
+  var DAY_COLORS = ['#4d7fba', '#226a45', '#93560c', '#a52748', '#6b3fa0', '#3d7d7a', '#86643b', '#8a4b2b'];
+  var routeMap = null; // Leaflet 实例；每次重渲染都会换新的，所以要先销毁
+  var pickMarker = null; // 地图加点时的"＋"临时标记（不属于任何一天，随地图重建销毁）
+
+  // 每日卡片的展开状态：没手动点过的天，第 1 天默认展开、其余默认收起
+  var dayOpen = {};
+  var lastTripId = 0;
+
+  function isDayOpen(n) {
+    return dayOpen[n] === undefined ? Number(n) === 1 : dayOpen[n];
+  }
+
+  function mapHtmlFor(allDays) {
+    var usable = 0;
+    (allDays || []).forEach(function (d) {
+      (d.spots || []).forEach(function (s) { if (s.lat && s.lng) usable++; });
+    });
+    if (!usable) return ''; // 一个带坐标的点都没有，就别放个空框占地方
+    return '<div class="map-card">' +
+      '<div class="map-head"><span>🗺</span><span>路线地图</span>' +
+      '<span class="map-sub">按天分色 · 标记可看/删 · 空白处也能加</span></div>' +
+      '<div id="route-map" class="route-map"></div>' +
+      '<div id="map-add" class="map-add" style="display:none">' +
+        '<span>加景点：</span>' +
+        '<input id="map-add-name" type="text" maxlength="100" placeholder="地名（反查后自动填，可改短）">' +
+        '<select id="map-add-day"></select>' +
+        '<button type="button" class="ok" id="map-add-ok">加进这天</button>' +
+        '<button type="button" id="map-add-cancel">取消</button>' +
+      '</div>' +
+      '<div id="map-legend" class="map-legend"></div>' +
+      '</div>';
+  }
+
+  // 首屏取景只框「主城那一片」：像八达岭这种 60km 外的点，一进来就框住它，
+  // 市中心的点会被压成一个像素，等于看不清。
+  // 规则：离所有点中心超过 max(中位距离×1.2, 3km) 的，不参与首屏，但照常画在地图上。
+  function coreBounds(bounds) {
+    if (bounds.length < 3) return bounds;
+    var lat = 0;
+    var lng = 0;
+    bounds.forEach(function (b) { lat += b[0]; lng += b[1]; });
+    var cLat = lat / bounds.length;
+    var cLng = lng / bounds.length;
+    var dists = bounds
+      .map(function (b) { return distKm(cLat, cLng, b[0], b[1]); })
+      .sort(function (a, b) { return a - b; });
+    var cut = Math.max(dists[Math.floor(dists.length * .5)] * 1.2, 3);
+    return bounds.filter(function (b) { return distKm(cLat, cLng, b[0], b[1]) <= cut; });
+  }
+
+  function drawRoute(t) {
+    var el = document.getElementById('route-map');
+    if (!el) return;
+
+    // 上一版的地图实例绑在已被替换掉的 DOM 上，不销毁会一直占着事件和定时器
+    if (routeMap) {
+      try { routeMap.remove(); } catch (e) { /* 已经没了就算了 */ }
+      routeMap = null;
+    }
+    if (typeof L === 'undefined') {
+      el.innerHTML = '<div class="result-empty">地图组件没加载出来（unpkg 不通），路线文字部分不受影响</div>';
+      return;
+    }
+
+    // zoomSnap 默认是 1（只能整级缩放），fitBounds 会向外退到整级、多露一圈郊区；
+    // 调成 0.25 后缩放能贴合包围盒，视野基本就落在目标城区里。
+    // 不设 maxBounds：整张图随便拖，缩到最小也允许（minZoom 3 = 能看到世界地图，不至于缩成一个小点）。
+    routeMap = L.map(el, {
+      zoomControl: true,
+      scrollWheelZoom: true,
+      zoomSnap: .25,
+      zoomDelta: .5,
+      minZoom: 3
+    });
+    L.tileLayer(window.AMAP_TILE, {
+      subdomains: ['1', '2', '3', '4'],
+      maxZoom: 18,
+      attribution: '底图 © 高德地图'
+    }).addTo(routeMap);
+
+    // 点图加点：兜底通道 —— 模型排得不对或一句话说不清时，用户点一下地图自己加
+    bindMapAdd(routeMap, t);
+
+    var bounds = [];
+    var legend = [];
+
+    (t.days || []).forEach(function (d, di) {
+      var color = DAY_COLORS[di % DAY_COLORS.length];
+      var pts = [];
+      var skipped = 0;
+
+      (d.spots || []).forEach(function (s, si) {
+        if (!s.lat || !s.lng) { skipped++; return; } // 0,0 是"没坐标"，不能当成几内亚湾画上去
+        var ll = [s.lat, s.lng];
+        pts.push(ll);
+        bounds.push(ll);
+
+        var meta = [];
+        if (s.duration_minutes) meta.push(Math.round(s.duration_minutes / 60 * 10) / 10 + ' 小时');
+        meta.push(s.ticket_price > 0 ? '门票 ¥' + s.ticket_price : '免费');
+
+        L.marker(ll, {
+          icon: L.divIcon({
+            className: 'route-pin',
+            html: '<span style="background:' + color + '">' + (si + 1) + '</span>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+            popupAnchor: [0, -15]
+          }),
+          title: s.name
+        })
+          .bindPopup('<div style="font-size:12.5px;line-height:1.7;">' +
+            '<b>' + esc(s.name) + '</b><br>第 ' + d.day_number + ' 天 · 第 ' + (si + 1) + ' 站<br>' +
+            esc(meta.join(' · ')) + '</div>' +
+            // 已结束的版本不给删（和列表删钮同一条红线）；按钮点两次才真发请求
+            (lockedTrip ? '' : '<button type="button" class="del map-del" data-day="' + d.day_number +
+              '" data-idx="' + si + '" data-label="✕ 删除这个景点">✕ 删除这个景点</button>'))
+          .addTo(routeMap);
+      });
+
+      if (pts.length > 1) {
+        // 虚线：这是"游览顺序"，不是真实导航路径，别让人误以为是步行线路
+        L.polyline(pts, { color: color, weight: 3, opacity: .85, dashArray: '7 7' }).addTo(routeMap);
+      }
+      if (pts.length) {
+        legend.push('<span data-legend-day="' + d.day_number + '">' +
+          '<span class="dot" style="background:' + color + '"></span>第 ' + d.day_number +
+          ' 天 · ' + pts.length + ' 点' + (skipped ? '（' + skipped + ' 个无坐标略过）' : '') + '</span>');
+      }
+    });
+    if (bounds.length === 0) {
+      routeMap.remove();
+      routeMap = null;
+      return;
+    }
+
+    // 把视野锁在"这次行程所在的城市片区"里：
+    // maxBounds 让地图拖不出去（viscosity 1.0 = 硬边界，不是拖出去再弹回），
+    // minZoom 让滚轮最多缩到刚好装下这个框，不会一路缩到能看见整个华南。
+    // 首屏视野：收紧到行程点周围一点点，一打开就是街区级的清晰度。
+    // 不再有 panBox —— 地图可以拖到任何地方，这里只决定"刚打开看哪"。
+    var raw = L.latLngBounds(coreBounds(bounds));
+    var sw = raw.getSouthWest();
+    var ne = raw.getNorthEast();
+    var minSpan = .05;              // 只有单个点 / 同一条线时，也要撑出约 5~6km 的街区视野
+    var dLat = Math.max(ne.lat - sw.lat, minSpan);
+    var dLng = Math.max(ne.lng - sw.lng, minSpan);
+
+    var viewPadLat = Math.max(dLat * .08, .004);
+    var viewPadLng = Math.max(dLng * .08, .004);
+    var viewBox = L.latLngBounds(
+      [sw.lat - viewPadLat, sw.lng - viewPadLng],
+      [ne.lat + viewPadLat, ne.lng + viewPadLng]
+    );
+
+    var applyView = function () {
+      routeMap.fitBounds(viewBox, { animate: false });
+    };
+    applyView();
+
+    // 图例在视野算完后再渲染：首屏没框到的天要注明一句，免得用户以为点丢了
+    // （远点本身照常画在地图上，只是首屏不框它）
+    var legendEl = document.getElementById('map-legend');
+    if (legendEl) {
+      legendEl.innerHTML = legend.join('');
+      (t.days || []).forEach(function (d) {
+        var item = legendEl.querySelector('[data-legend-day="' + d.day_number + '"]');
+        if (!item) return;
+        var inView = (d.spots || []).some(function (s) {
+          return s.lat && s.lng && viewBox.contains([Number(s.lat), Number(s.lng)]);
+        });
+        if (!inView) {
+          item.insertAdjacentHTML('beforeend',
+            '<span style="color:#9b9a97;font-size:10.5px"> · 视野外，拖一下</span>');
+        }
+      });
+    }
+
+    // 容器刚插进 DOM 时尺寸可能还没算好，量一次再校正，否则只画左上角一小块
+    setTimeout(function () {
+      if (!routeMap) return;
+      routeMap.invalidateSize();
+      applyView();
+    }, 60);
+  }
+
+  // ── 地图点选加景点：点一下 → 反查地名 → 选天 → 提交 ─────────────
+  // 地图点选这条通路只负责"补一个点"：用户点哪就是哪，不做任何结构判断。
+  // 校验全在后端（每天上限 4、跨天重复、已结束 409），前端只负责把坐标送过去。
+  // 落库之后后端会挂一步后台整理：这一天由模型重排顺序、重写说明（前端只轮询进度）。
+  function bindMapAdd(map, t) {
+    var panel = document.getElementById('map-add');
+    var okEl = document.getElementById('map-add-ok');
+    var cancelEl = document.getElementById('map-add-cancel');
+    if (!panel || !okEl) return;
+
+    pickMarker = null; // 旧标记随旧地图一起销毁了，引用要清掉
+
+    okEl.addEventListener('click', function () { submitMapPick(); });
+    cancelEl.addEventListener('click', function () {
+      mapPick = null;
+      panel.style.display = 'none';
+      if (pickMarker) { map.removeLayer(pickMarker); pickMarker = null; }
+    });
+
+    // 点空白：先放个「＋」临时标记，名字靠 regeo 反查，选好天就能加
+    map.on('click', function (ev) { openAddPanel(ev.latlng.lat, ev.latlng.lng); });
+  }
+
+  // 打开「加景点」面板：放个临时标记，天默认选点数最少的一天，名字等反查回来再填
+  function openAddPanel(lat, lng) {
+    var map = routeMap;
+    var t = currentTrip;
+    if (!map || !t) return;
+    if (lockedTrip) {
+      toast('这版行程已经结束，归档只读；想改请重开一版');
+      return;
+    }
+    var panel = document.getElementById('map-add');
+    var nameEl = document.getElementById('map-add-name');
+    var dayEl = document.getElementById('map-add-day');
+    if (!panel || !nameEl || !dayEl) return;
+
+    mapPick = { lat: lat, lng: lng };
+    if (pickMarker) { map.removeLayer(pickMarker); pickMarker = null; }
+    pickMarker = L.marker([lat, lng], {
+      icon: L.divIcon({
+        className: 'route-pin',
+        html: '<span style="background:#191918">＋</span>',
+        iconSize: [24, 24], iconAnchor: [12, 12]
+      })
+    }).addTo(map);
+
+    var days = t.days || [];
+    dayEl.innerHTML = days.map(function (d) {
+      return '<option value="' + d.day_number + '">第 ' + d.day_number + ' 天（' +
+        (d.spots || []).length + ' 个点）</option>';
+    }).join('');
+    var least = days.slice().sort(function (a, b) {
+      return (a.spots || []).length - (b.spots || []).length;
+    })[0];
+    if (least) dayEl.value = String(least.day_number);
+
+    nameEl.value = '地图选点';
+    panel.style.display = 'flex';
+    nameEl.focus();
+    nameEl.select();
+
+    fetch('/api/v1/maps/regeo?lat=' + lat + '&lng=' + lng,
+      { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!mapPick || d == null) return;
+        if (d.address) nameEl.value = d.address;
+        nameEl.focus();
+        nameEl.select();
+      })
+      .catch(function () { /* 反查失败就保留"地图选点"，坐标照样能用 */ });
+  }
+
+  // 两点间大圆距离（km）：首屏取景判断「哪些点算主城那一片」时用
+  function distKm(lat1, lng1, lat2, lng2) {
+    var rad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * rad;
+    var dLng = (lng2 - lng1) * rad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * 6371 * Math.asin(Math.sqrt(h));
+  }
+
+  function submitMapPick() {
+    var panel = document.getElementById('map-add');
+    var nameEl = document.getElementById('map-add-name');
+    var dayEl = document.getElementById('map-add-day');
+    var okEl = document.getElementById('map-add-ok');
+    if (!mapPick || !currentTripId) return;
+
+    var name = String((nameEl && nameEl.value) || '').trim();
+    if (!name) { toast('给这个点起个名字再提交'); return; }
+    var day = parseInt((dayEl && dayEl.value) || '0', 10);
+    if (!day) { toast('先选加到第几天'); return; }
+
+    okEl.disabled = true;
+    okEl.textContent = '添加中…';
+    postJson('/api/v1/trips/' + currentTripId + '/spots', {
+      day_number: day, name: name, lat: mapPick.lat, lng: mapPick.lng
+    })
+      .then(function (r) {
+        if (!r.ok) {
+          if (r.status === 409) {
+            toast((r.body && r.body.detail) || '这版行程已经结束，不能再修改');
+            return;
+          }
+          showHttpError(r);
+          return;
+        }
+        mapPick = null;
+        if (panel) panel.style.display = 'none';
+        renderTrip(r.body); // 整页重渲染：新点出现在列表和地图上，notice 里回"已加入「XX」"
+      })
+      .catch(function (err) { showNetworkError(err); })
+      .then(function () {
+        okEl.disabled = false;
+        okEl.textContent = '加进这天';
+      });
+  }
+
+  function renderTrip(t) {
+    // 换了一份新行程就把折叠状态清掉，回到"第 1 天展开"的默认；
+    // 同一份行程里删/加景点则保留，免得每改一次就把你收起的天又弹开
+    if (t.trip_id !== lastTripId) {
+      dayOpen = {};
+      lastTripId = t.trip_id;
+    }
+    currentTrip = t;
+    currentTripId = t.trip_id || 0;
+    // 有具体行程了，返回按钮就从「返回修改」变成「返回行程」（回它自己的打卡页）
+    backBtn.textContent = '← 返回行程';
+    // 冻结只看"行程有没有结束"，不看确没确认：还在走的行程允许继续调，
+    // 结束之后的版本才是归档，一点不动。
+    var d0 = new Date();
+    var todayStr = d0.getFullYear() + '-' + pad2(d0.getMonth() + 1) + '-' + pad2(d0.getDate());
+    lockedTrip = !!(t.end_date && t.end_date < todayStr);
+
+    // 顶部状态条：让用户一眼知道这版"存下来了没有、还能不能改"。
+    // 生成时就已经入库了，这里把它讲明白，不用再猜
+    var confirmBar = lockedTrip
+      ? '<div class="confirm-bar done"><span class="cb-text">🔒 这版已经在 ' + t.end_date +
+        ' 结束，归档只读。想再排新的，回主页重开一版。</span>' +
+        '<button type="button" class="cb-btn cb-new" data-act="home">返回主页</button></div>'
+      : (t.confirmed_at
+          ? '<div class="confirm-bar done"><span class="cb-text">✅ 已确认（' + fmtTime(t.confirmed_at) +
+            '）。行程还没结束，想调随时改。</span></div>'
+          : '<div class="confirm-bar draft"><span class="cb-text">📝 草稿 · 尚未确认。可以继续改，满意后点右边确认。</span>' +
+            '<button type="button" class="cb-btn cb-confirm" data-act="confirm">确认并保存这版</button></div>');
+    if (t.weather && t.weather.days && t.weather.days.length) lastWeather = t.weather;
+
+    var wx = weatherHtml(
+      t.weather && t.weather.days && t.weather.days.length ? t.weather : lastWeather
+    );
+
+    // 概览：天数 / 景点数 / 总游玩时长 / 门票小计，先给结论再看细节
+    var spotCount = 0,
+      totalMinutes = 0,
+      ticketSum = 0;
+    (t.days || []).forEach(function (d) {
+      (d.spots || []).forEach(function (s) {
+        spotCount++;
+        totalMinutes += s.duration_minutes || 0;
+        ticketSum += s.ticket_price || 0;
+      });
+    });
+    var stats = '<div class="stats">' +
+      '<div class="stat"><b>' + (t.days || []).length + '</b><span>天</span></div>' +
+      '<div class="stat"><b>' + spotCount + '</b><span>个景点</span></div>' +
+      '<div class="stat"><b>' + (totalMinutes ? (Math.round(totalMinutes / 60 * 10) / 10) + 'h' : '—') + '</b><span>总游玩</span></div>' +
+      '<div class="stat"><b>' + (ticketSum > 0 ? '¥' + (Math.round(ticketSum * 10) / 10) : '免费') + '</b><span>门票/人</span></div>' +
+      '</div>';
+
+    // 顶栏标题用这一版行程的真实信息，正文里不再重复一遍
+    setPage(
+      '行程 #' + t.trip_id + ' · ' + (t.destination || ''),
+      (t.start_date || '') + ' ~ ' + (t.end_date || '') + ' · ' +
+        (t.days || []).length + ' 天 · ' + spotCount + ' 个景点'
+    );
+
+    var days = (t.days || []).map(function (d) {
+      var list = d.spots || [];
+      var mins = list.reduce(function (acc, s) { return acc + (s.duration_minutes || 0); }, 0);
+      // 收起时也要能看出这一天有多少内容，否则只剩一个光秃秃的"第 2 天"
+      var sum = list.length
+        ? list.length + ' 个景点' + (mins ? ' · ' + (Math.round(mins / 60 * 10) / 10) + ' 小时' : '')
+        : '暂无景点';
+      var closed = !isDayOpen(d.day_number);
+      // map(spotHtml) 会把数组当下标第三个参数传进来，所以这里不能直接把函数名丢进去
+      var spots = list.map(function (s, i) { return spotHtml(s, i, d.day_number); }).join('');
+      return '<div class="day' + (closed ? ' closed' : '') + '" data-day="' + d.day_number + '">' +
+        '<button type="button" class="day-head" data-day="' + d.day_number +
+          '" aria-expanded="' + (closed ? 'false' : 'true') + '">' +
+          '<span class="caret">▼</span>' +
+          '<span>第 ' + d.day_number + ' 天</span>' +
+          '<span class="sum">' + sum + '</span>' +
+          '<span class="date">' + esc(d.date) + '</span>' +
+        '</button>' +
+        '<div class="day-body">' +
+          (d.note ? '<div class="day-note">' + esc(d.note) + '</div>' : '') +
+          (spots || '<div class="result-empty">这一天还没有安排景点</div>') +
+        '</div>' +
+        '</div>';
+    }).join('');
+
+    // 动作回执：删/加一个景点之后，后端会带一句 notice（已删除、已加入、距离提示）。
+    // GET 读回时后端不填这个字段，所以刷新之后这条自然消失，不会误导人。
+    var noticeHint = '';
+    if (t.notice) {
+      var badPart = '没查到：';
+      var idx = t.notice.indexOf(badPart);
+      noticeHint = idx >= 0
+        ? '<div class="result-note action-note">' + esc(t.notice.slice(0, idx)) +
+            '<span class="bad">' + esc(t.notice.slice(idx)) + '</span></div>'
+        : '<div class="result-note action-note">' + esc(t.notice) + '</div>';
+    }
+
+    var prefs = [
+      '偏好：' + esc((t.styles || []).join('、') || '未指定'),
+      '节奏：' + esc(PACE_LABEL[t.pace] || '正常')
+    ];
+    if (t.special_requirements) prefs.push('额外要求：' + esc(t.special_requirements));
+
+    var mapBlock = mapHtmlFor(t.days);
+
+    // 后台整理提示：删/加一个景点之后，模型还在给这一天重排顺序、重写说明。
+    // 落库是秒回的，这一步只是补文案，所以不挡操作 —— 在这里挂一条说明并开始轮询。
+    var busyDays = t.organizing_days || [];
+    var busyHint = busyDays.length
+      ? '<div class="result-note action-note busy-note">⏳ 正在整理第 ' + busyDays.join('、') +
+        ' 天的顺序和说明，这里会自动刷新…</div>'
+      : '';
+
+    resultEl.innerHTML = confirmBar + stats + busyHint + noticeHint + wx + mapBlock +
+      (days || '<div class="result-empty">后端没有返回逐日安排</div>') +
+      '<div class="result-note">' + prefs.join(' · ') + '</div>';
+
+    // innerHTML 落定之后才画图：地图容器必须先存在于 DOM 里
+    if (mapBlock) drawRoute(t);
+
+    rememberTrip(currentTripId); // 地址栏记下 #trip=18，刷新时据此读回
+
+    // 有天数还在后台整理 → 盯住它，整理完自动换成最新一版
+    if (busyDays.length) {
+      organizeDays = busyDays.slice();
+      scheduleOrganizePoll();
+    } else {
+      stopOrganizePoll();
+    }
+  }
+
+  // ── 后台整理的轮询 ──────────────────────────────────────────────
+  // 删/加一个景点是秒回的（后端先把改动落库）；模型给这一天重排顺序、重写说明要几秒。
+  // 这里只做一件事：盯着 organizing_days，等它空了把最新一版拉回来重画一次。
+  var organizeTimer = null;
+  var organizeTries = 0;
+  var organizeDays = [];
+  var ORGANIZE_STEP = 1500; // 问一次隔多久
+  var ORGANIZE_MAX = 24;    // 最多问 24 次（约 36 秒），模型十几秒内基本都给得出来
+
+  function stopOrganizePoll() {
+    if (organizeTimer) clearTimeout(organizeTimer);
+    organizeTimer = null;
+    organizeTries = 0;
+    organizeDays = [];
+  }
+
+  function scheduleOrganizePoll() {
+    if (organizeTimer) return; // 已经有人在盯了，别叠第二份
+    organizeTries = 0;
+    organizeTimer = setTimeout(pollOrganize, ORGANIZE_STEP);
+  }
+
+  function pollOrganize() {
+    organizeTimer = null;
+    if (!currentTripId) return;
+    organizeTries += 1;
+    requestJson(API_TRIPS.replace(/\/+$/, '') + '/' + currentTripId, 'GET')
+      .then(function (r) {
+        if (!r.ok) { organizeTimer = null; return; }
+        var still = (r.body.organizing_days || []).length > 0;
+        if (still && organizeTries < ORGANIZE_MAX) {
+          organizeTimer = setTimeout(pollOrganize, ORGANIZE_STEP);
+          return;
+        }
+        var wasDays = organizeDays.slice();
+        organizeTimer = null;
+        renderTrip(r.body); // organizing_days 已空，renderTrip 不会再排下一轮
+        if (!still && wasDays.length) {
+          toast('第 ' + wasDays.join('、') + ' 天的顺序和说明已重新整理好');
+        }
+      })
+      .catch(function () { organizeTimer = null; });
+  }
+
+  // 提示条统一用 common.js 的 window.toast（同一元素复用，2.6 秒自己收起来）
+  var toast = window.toast;
+
+  // 删除钮两段式：第一下只是"上膛"，第二下才发请求
+  function armDel(btn) {
+    btn.classList.add('armed');
+    btn.textContent = '确认删除';
+    clearTimeout(btn._timer);
+    btn._timer = setTimeout(function () { disarmDel(btn); }, 2600);
+  }
+
+  function disarmDel(btn) {
+    clearTimeout(btn._timer);
+    btn.classList.remove('armed');
+    // 列表里的小圆钮初始是 '×'；地图弹窗里的按钮把初始文案写在 data-label 上
+    btn.textContent = btn.getAttribute('data-label') || '×';
+    btn.disabled = false;
+  }
+
+  // 用事件委托挂在结果区上：renderTrip 每次都重写 innerHTML，
+  // 逐个按钮绑监听会跟着一起丢，挂在父级就不用管重渲染了。
+  resultEl.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+
+    // 点折叠条：就地翻转，不重渲染，地图和滚动位置都不受影响
+    var head = t.closest('.day-head');
+    if (head) {
+      var n = Number(head.getAttribute('data-day'));
+      var dayEl = head.parentNode;
+      var closed = dayEl.classList.toggle('closed');
+      dayOpen[n] = !closed;
+      head.setAttribute('aria-expanded', closed ? 'false' : 'true');
+      return;
+    }
+
+    // 确认 / 返回主页：同样走委托，renderTrip 重写 innerHTML 后不必重新绑
+    var act = t.closest('[data-act]');
+    if (act) {
+      var kind = act.getAttribute('data-act');
+      if (kind === 'home') {
+        // 只在"已结束"的那条状态条里出现这个按钮：归档版不再改，直接回旅行档案首页
+        // 嵌在计划页里（embed=1）时不能把这个整页塞进小框，改成刷新外层，新行程会出现在档案里
+        if (document.documentElement.getAttribute('data-embed') === '1') {
+          try { window.top.location.reload(); } catch (e) { location.href = '/ui/travel_book.html'; }
+          return;
+        }
+        location.href = '/ui/travel_book.html';
+        return;
+      }
+      if (kind === 'confirm') {
+        act.disabled = true;
+        act.textContent = '正在确认…';
+        postJson(API_TRIPS.replace(/\/+$/, '') + '/' + currentTripId + '/confirm', {})
+          .then(function (r) {
+            if (!r.ok) {
+              act.disabled = false;
+              act.textContent = '确认并保存这版';
+              toast((r.body && r.body.detail) || ('确认失败（HTTP ' + r.status + '）'));
+              return;
+            }
+            // 重渲染：状态条变绿，编辑入口照旧（只有行程结束才收走）
+            renderTrip(r.body);
+            toast('已确认这一版，行程已入库');
+          })
+          .catch(function (err) {
+            act.disabled = false;
+            act.textContent = '确认并保存这版';
+            toast('确认没有发出去：' + (err && err.message ? err.message : err));
+          });
+        return;
+      }
+    }
+
+    var btn = t.closest('.del');
+    if (!btn || btn.disabled) return;
+
+    if (!btn.classList.contains('armed')) {
+      armDel(btn);
+      return;
+    }
+
+    var day = Number(btn.getAttribute('data-day'));
+    var idx = Number(btn.getAttribute('data-idx'));
+    var url = API_TRIPS.replace(/\/+$/, '') + '/' + currentTripId + '/days/' + day + '/spots/' + idx;
+
+    btn.disabled = true;
+    btn.textContent = '删除中…';
+    clearTimeout(btn._timer);
+
+    requestJson(url, 'DELETE')
+      .then(function (r) {
+        if (!r.ok) {
+          disarmDel(btn);
+          // 后端拒绝（比如"这是当天唯一景点，删了会变空天"）只用 toast 说一声：
+          // 走 showHttpError 会把整页换成错误页，用户刚看的地图和时间线全没了，
+          // 而他其实只是想删一个景点、还想继续看这份行程
+          var d = r.body && r.body.detail;
+          toast(typeof d === 'string' && d ? d : ('删除失败（HTTP ' + r.status + '）'));
+          return;
+        }
+        // 直接拿返回的行程重渲染：序号、地图、总时长、门票小计全部跟着重算
+        renderTrip(r.body);
+        toast('已删除第 ' + day + ' 天的第 ' + (idx + 1) + ' 个景点');
+      })
+      .catch(function (err) {
+        disarmDel(btn);
+        // 同上：网络抖一下不该把整页行程换成错误页
+        toast('删除没有发出去：' + (err && err.message ? err.message : err));
+      });
+  });
+
+  function requestJson(url, method, body) {
+    var opt = { method: method, headers: { 'Content-Type': 'application/json' } };
+    if (body !== undefined) opt.body = JSON.stringify(body);
+    return fetch(url, opt).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (b) {
+        return { ok: res.ok, status: res.status, body: b };
+      });
+    });
+  }
+
+  function postJson(url, body) {
+    return requestJson(url, 'POST', body);
+  }
+
+  function showHttpError(r) {
+    var d = r.body && r.body.detail;
+    if (Array.isArray(d)) {
+      // FastAPI 校验错误是数组，挑第一条给人看的
+      var first = d[0] || {};
+      showError('参数不合法：' + (first.msg || '未知'), 'VALIDATION_ERROR', (first.loc || []).join('.'));
+    } else {
+      showError(d || ('HTTP ' + r.status), (r.body && r.body.error_code) || '');
+    }
+  }
+
+  function showNetworkError(err) {
+    showError('请求没有发出去：' + (err && err.message ? err.message : err), 'NETWORK_ERROR',
+      location.protocol === 'file:' ? '请通过 http://127.0.0.1:8010/ui/layout_preview.html 访问本页' : '');
+  }
+
+  // 勾满 5 个就不再接受第 6 个，别等提交完才发现偏好超了
+  var styleEls = Array.prototype.slice.call(document.querySelectorAll('input[name="styles"]'));
+
+  function flashStylesHint(msg) {
+    stylesHint.textContent = msg;
+    stylesHint.style.color = '#b91c1c';
+    setTimeout(function () {
+      stylesHint.textContent = '最多选 5 个';
+      stylesHint.style.color = '';
+    }, 2500);
+  }
+
+  styleEls.forEach(function (el) {
+    el.addEventListener('change', function () {
+      if (picked('styles').length > 5) {
+        el.checked = false;
+        flashStylesHint('最多 5 个，刚勾的那个先放下');
+      }
+    });
+  });
+
+  // 攻略库目前只有广州：目的地不是广州时自动关掉 RAG，省一次 1.3GB 模型的加载
+  function syncRag() {
+    var city = cityEl.value.trim();
+    if (!city) return;
+    var isGz = city.indexOf('广州') >= 0;
+    ragEl.checked = isGz;
+    if (isGz) {
+      ragHint.textContent = '已收录广州游记，会按本地玩法补充细节';
+      ragHint.style.color = '';
+    } else {
+      ragHint.textContent = '攻略库目前只有广州，' + city + ' 开了也检索不到内容，已自动关闭';
+      ragHint.style.color = '#b45309';
+    }
+  }
+  cityEl.addEventListener('input', syncRag);
+  cityEl.addEventListener('change', syncRag);
+
+  btn.addEventListener('click', function () {
+    var p = collect();
+    formMsg.style.display = 'none'; // 上一次的校验提示先收起来
+    // 目的地与日期是必填项：先挡空值，再判先后（否则空日期会报"返程早于出发"，误导人）
+    if (!p.destination) {
+      showFormError('请先填写目的地城市。', 'VALIDATION_ERROR', '标了 * 的几项必须填。');
+      return;
+    }
+    if (!p.start_date || !p.end_date) {
+      showFormError('请先选好出发时间和返程时间。', 'VALIDATION_ERROR', '两个日期都带 *，缺一个就算不出玩几天。');
+      return;
+    }
+    if (p.days <= 0) {
+      showFormError('时间不合法：返程时间不能早于出发时间。', '');
+      return;
+    }
+    if (p.days > 14) {
+      showFormError('一次最多排 14 天，再多就拆成两段行程吧。', 'VALIDATION_ERROR', '景点库一次取不够这么多天。');
+      return;
+    }
+    if (p.styles.length > 5) {
+      showFormError('旅行偏好最多选 5 个，现在选了 ' + p.styles.length + ' 个。', 'VALIDATION_ERROR', '');
+      return;
+    }
+
+    var userInput = buildUserInput(p);
+    if (userInput.length > 500) {
+      showFormError('拼出来的需求有 ' + userInput.length + ' 字，超过后端 500 字上限，请精简「额外要求」。', '');
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = '正在生成行程，请稍候…';
+    resultEl.innerHTML = '<div class="loading"><span class="spinner"></span>' +
+      '<span>已提交：' + esc(userInput) + '<br>正在并发查天气和景点，通常 30–60 秒。</span></div>';
+    // 校验一过就切到结果屏：等待期也有"进入了新页面"的反馈，而不是原地不动
+    showResult('正在为你规划行程…', '正在并发查天气和景点，通常需要 30–60 秒');
+
+    var payload = formFields(p);
+    payload.user_input = userInput;
+    payload.use_rag = ragEl.checked;
+
+    postJson(API_TRIPS, payload)
+      .then(function (r) {
+        if (!r.ok) {
+          showHttpError(r);
+          setPage('生成失败', '按下面的提示改完表单，点「返回修改」再试一次');
+          return;
+        }
+        renderTrip(r.body); // 顶栏标题也在这里被改成这一版行程
+      })
+      .catch(function (err) {
+        showNetworkError(err);
+        setPage('请求没发出去', '点「返回修改」回到表单页，看看是不是服务没起');
+      })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = '生成行程计划';
+      });
+  });
+
+  // 结果页的返回键：有具体行程就回它自己的打卡页（行程这一版），没有（读取失败之类）才回表单
+  backBtn.addEventListener('click', function () {
+    if (currentTripId) {
+      var url = '/ui/plan_detail.html#trip=' + currentTripId;
+      // 嵌在档案页 iframe 里时改外层地址，别把打卡页塞进那个窄框
+      try { window.top.location.href = url; } catch (e) { location.href = url; }
+      return;
+    }
+    showForm();
+  });
+
+  // 在结果页按 Esc 回到表单页（想换偏好重排一版），和上面那个返回键不是一回事
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (resultView.style.display === 'block' && !btn.disabled) showForm();
+  });
+
+  // 刷新回到这一页时，地址栏里可能还留着 #trip=18：先把那条行程读回来再停手
+  // 嵌在档案页 iframe 里时（embed=1）不单独跳登录页：外层页面已经验过了，
+  // 这里再跳一次只会在框里闪出登录页，看起来像坏了
+  (async function bootPlanner() {
+    if (location.search.indexOf('embed=1') < 0 && !(await window.requireLogin())) return;
+    restoreFromHash();
+  })();
+})();
+</script>
+</body>
+</html>

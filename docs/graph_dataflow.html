@@ -1,0 +1,185 @@
+<html lang="zh-CN" style="margin:0;padding:0;">
+<head>
+  <meta charset="utf-8">
+  <title>旅行 Agent 完整数据流图</title>
+</head>
+<div style="font-family:'Microsoft YaHei',system-ui,sans-serif;color:#222;background:#f7f8fa;padding:20px;box-sizing:border-box;width:100%;">
+
+<div style="max-width:1280px;margin:0 auto;">
+
+<h1 style="font-size:24px;margin:0 0 6px;">旅行 Agent 完整数据流图（生成图 + 动作整理）</h1>
+<p style="font-size:14px;color:#555;margin:0 0 14px;">两段式：生成图管「一句话 → 行程」（不落库、一次调用跑完、无中断点）；改行程不做成图，动作（删一个景点 / 地图上点一个位置）本身就是意图 —— 端点落库后立刻返回，后台只让模型整理被改的那一天。</p>
+
+<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:13px;margin-bottom:16px;">
+  <span style="background:#eaf2fd;color:#1d5da8;border:1px solid #bcd7f6;border-radius:12px;padding:3px 10px;">蓝 = 生成链路</span>
+  <span style="background:#fdf2e7;color:#b4561d;border:1px solid #f3cfae;border-radius:12px;padding:3px 10px;">橙 = 动作整理</span>
+  <span style="background:#eef7ee;color:#2e7d32;border:1px solid #bfe3c1;border-radius:12px;padding:3px 10px;">绿 = 共享底座</span>
+  <span style="background:#f1f1f4;color:#555;border:1px solid #d8d8de;border-radius:12px;padding:3px 10px;">灰 = 外部依赖</span>
+  <span style="background:#fff;color:#333;border:1px dashed #bbb;border-radius:12px;padding:3px 10px;">虚线框 = 模型决策（LLM）</span>
+  <span style="background:#fff;color:#333;border:1px solid #bbb;border-radius:12px;padding:3px 10px;">实线框 = 代码执行</span>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start;">
+
+<!-- ═══════════════ 左列：生成链路 ═══════════════ -->
+<div style="background:#fff;border:2px solid #1d5da8;border-radius:14px;padding:14px;box-sizing:border-box;">
+<div style="font-size:17px;font-weight:700;color:#1d5da8;margin-bottom:10px;">① 生成链路 — POST /api/v1/trips/</div>
+
+<div style="background:#eaf2fd;border:1px solid #bcd7f6;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:8px;">
+<b>create_trip 三步（顺序不可换）</b>：plan() 一次跑完出最终行程 → create_trip 写 trips → save_days 写日程（day_plans.trip_id 是外键，必须先有主键）
+</div>
+
+<div style="display:flex;flex-direction:column;gap:0;">
+  <div style="background:#eef2f7;border:1px solid #c9d4e3;border-radius:10px;padding:8px 12px;font-size:14px;text-align:center;"><b>START</b></div>
+  <div style="text-align:center;color:#1d5da8;font-size:13px;line-height:1.6;">↓ 输入：user_input + preset（前端表单，含目的地/日期）</div>
+
+  <div style="border:1px solid #bbb;border-radius:10px;padding:8px 12px;background:#fff;">
+    <div style="font-weight:700;font-size:14px;">1 · extract_requirements（P1）</div>
+    <div style="font-size:13px;color:#555;">表单直通 → requirements 需求单；缺必填项报 400，<b>不走 LLM</b></div>
+  </div>
+  <div style="text-align:center;color:#1d5da8;font-size:13px;line-height:1.6;">↓ 输出：<code style="background:#eef2f7;padding:1px 6px;border-radius:4px;">TripRequirements{destination, start_date, end_date, pace, styles}</code></div>
+
+  <div style="border:1px solid #bbb;border-radius:10px;padding:8px 12px;background:#fff;">
+    <div style="font-weight:700;font-size:14px;">2 · gather_info（代码）</div>
+    <div style="font-size:13px;color:#555;">MCP 并行查外部数据：天气 + 景点候选</div>
+  </div>
+  <div style="text-align:center;color:#1d5da8;font-size:13px;line-height:1.6;">↓ 输出：weather + candidates（候选 <code>SpotDict</code> 列表）</div>
+
+  <div style="border:1.5px dashed #1d5da8;border-radius:10px;padding:8px 12px;background:#fbfdff;">
+    <div style="font-weight:700;font-size:14px;color:#1d5da8;">3 · route_plan（P3，LLM）</div>
+    <div style="font-size:13px;color:#555;">从候选里挑点（风格优先）、按位置分组、定先后顺序；名单对不上候选就反馈重试一次，再不过报错，代码不代排</div>
+  </div>
+  <div style="text-align:center;color:#1d5da8;font-size:13px;line-height:1.6;">↓ 输出：days 骨架（day_number / date / spots 名字 + sort_order）</div>
+
+  <div style="border:1px solid #bbb;border-radius:10px;padding:8px 12px;background:#fff;">
+    <div style="font-weight:700;font-size:14px;">4 · enrich_spots（代码）</div>
+    <div style="font-size:13px;color:#555;">按景点名逐条查攻略库（guide_rag），补介绍 / 门票 / 开放时间</div>
+  </div>
+  <div style="text-align:center;color:#1d5da8;font-size:13px;line-height:1.6;">↓ 输出：spots.note 补齐</div>
+
+  <div style="border:1.5px dashed #1d5da8;border-radius:10px;padding:8px 12px;background:#fbfdff;">
+    <div style="font-weight:700;font-size:14px;color:#1d5da8;">5 · generate_plan（P4，LLM）</div>
+    <div style="font-size:13px;color:#555;">只写文案：每天的 note、每个点的 note、summary。<b>景点名单 / 先后顺序 / 坐标 / 时长 / 票价全部由代码从 P3 结果合成</b>，模型改不动结构</div>
+  </div>
+  <div style="text-align:center;color:#1d5da8;font-size:13px;line-height:1.6;">↓ 输出：完整 days + summary（status=done），图到此结束</div>
+
+  <div style="background:#eaf2fd;border:1px solid #bcd7f6;border-radius:10px;padding:8px 12px;font-size:13px;">
+    <b>plan() 返回</b>：<code>PlanPreview{thread_id, status=done, days, summary}</code> → 端点拿 days 落库
+  </div>
+  <div style="text-align:center;color:#1d5da8;font-size:13px;line-height:1.6;">↓ 端点写回 MySQL</div>
+  <div style="background:#eef2f7;border:1px solid #c9d4e3;border-radius:10px;padding:8px 12px;font-size:14px;text-align:center;"><b>END → 返回 TripOut</b></div>
+</div>
+
+<div style="margin-top:10px;background:#f4f8fd;border:1px dashed #9db9d9;border-radius:10px;padding:8px 12px;font-size:13px;color:#33475b;">
+<b>生成图要点</b>：直线 5 节点、无回边、无中断点；不挂 checkpointer（一次调用跑完，不需要暂停恢复）；不落库、纯函数式 —— 写库交给端点。
+</div>
+</div>
+
+<!-- ═══════════════ 右列：动作整理 ═══════════════ -->
+<div style="background:#fff;border:2px solid #b4561d;border-radius:14px;padding:14px;box-sizing:border-box;">
+<div style="font-size:17px;font-weight:700;color:#b4561d;margin-bottom:10px;">② 动作整理 — DELETE …/spots/{i} 与 POST …/spots</div>
+
+<div style="background:#fdf2e7;border:1px solid #f3cfae;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:8px;">
+<b>为什么不做成图</b>：动作进来时"改哪一天、删哪个点"已经确定，模型没有"选工具"的空间。
+剩下唯一需要模型的就是把这一天排顺、重写当天说明 —— 一次结构化调用 + 代码校验就够。
+</div>
+
+<div style="display:flex;flex-direction:column;gap:0;">
+  <div style="background:#f6efe8;border:1px solid #ddc9b5;border-radius:10px;padding:8px 12px;font-size:14px;text-align:center;"><b>START</b></div>
+  <div style="text-align:center;color:#b4561d;font-size:13px;line-height:1.6;">↓ 用户动作：删掉第 N 天第 i 个景点 / 在地图上点一个位置加进第 N 天</div>
+
+  <div style="border:1px solid #bbb;border-radius:10px;padding:8px 12px;background:#fff;">
+    <div style="font-weight:700;font-size:14px;">1 · 校验（代码）</div>
+    <div style="font-size:13px;color:#555;">不删成空天 → 400；跨天重复 → 400；行程已确认 → 409；天号 / 序号越界 → 400</div>
+  </div>
+  <div style="text-align:center;color:#b4561d;font-size:13px;line-height:1.6;">↓ 通过</div>
+
+  <div style="border:1px solid #bbb;border-radius:10px;padding:8px 12px;background:#fff;">
+    <div style="font-weight:700;font-size:14px;">2 · save_days 覆盖写 + <b>显式 commit</b></div>
+    <div style="font-size:13px;color:#555;">序号重排连续，打卡靠 <code style="background:#eef2f7;padding:1px 6px;border-radius:4px;">_checked_snapshot</code> 按 (天号, 景点名) 搬回来。<b>必须先提交</b> —— 后台任务比依赖清理的 commit 更早跑，不提交就会撞 1205 锁等待超时</div>
+  </div>
+  <div style="text-align:center;color:#b4561d;font-size:13px;line-height:1.6;">↓ 立刻返回（实测 0.09–0.40 秒）</div>
+
+  <div style="background:#eef2f7;border:1px solid #c9d4e3;border-radius:10px;padding:8px 12px;font-size:13px;">
+    <b>返回 TripOut</b>：<code style="background:#eef2f7;padding:1px 6px;border-radius:4px;">organizing_days = [N]</code> —— 前端据此显示「正在整理第 N 天…」并开始轮询
+  </div>
+  <div style="text-align:center;color:#b4561d;font-size:13px;line-height:1.6;">↓ 后台任务从这里接走</div>
+
+  <div style="border:1px solid #bbb;border-radius:10px;padding:8px 12px;background:#fff;">
+    <div style="font-weight:700;font-size:14px;">3 · organize_in_background（jobs.py）</div>
+    <div style="font-size:13px;color:#555;"><b>全局锁串行</b>：两天同时整理时，各自读到的才是最新一版；同一天连点两下 → <code style="background:#eef2f7;padding:1px 6px;border-radius:4px;">again=True</code> 跑完回头再跑一轮。只取被改的那一天进下一步</div>
+  </div>
+  <div style="text-align:center;color:#b4561d;font-size:13px;line-height:1.6;">↓ 只喂一天：{day_number, date, spots, 天气, 偏好}</div>
+
+  <div style="border:1.5px dashed #b4561d;border-radius:10px;padding:8px 12px;background:#fffaf5;">
+    <div style="font-weight:700;font-size:14px;color:#b4561d;">4 · plan_day（day.py，LLM）</div>
+    <div style="font-size:13px;color:#555;"><code style="background:#f6efe8;padding:1px 6px;border-radius:4px;">chat_structured</code> 一次调用出 <code>{order: [景点名…], note: "…"}</code>；提示词禁编开放时间 / 票价 / 预约 / 公交；相邻两点的直线距离一起给它，判折返。<b>只写顺序和文案，坐标时长不动</b></div>
+  </div>
+  <div style="text-align:center;color:#b4561d;font-size:13px;line-height:1.6;">↓</div>
+
+  <div style="border:1px solid #bbb;border-radius:10px;padding:8px 12px;background:#fff;">
+    <div style="font-weight:700;font-size:14px;">5 · accept 校验（代码）</div>
+    <div style="font-size:13px;color:#555;">名字对回真实景点（模型只给名字，坐标时长仍用库里的）；数量必须与当天一致；不许重复；note 不许空。<b>任一不过整条丢弃</b>，进兜底</div>
+  </div>
+  <div style="text-align:center;color:#b4561d;font-size:13px;line-height:1.6;">↓ 通过</div>
+
+  <div style="border:1px solid #bbb;border-radius:10px;padding:8px 12px;background:#fff;">
+    <div style="font-weight:700;font-size:14px;">6 · _write_day（代码，只碰这一天）</div>
+    <div style="font-size:13px;color:#555;">UPDATE <code>day_plans.note</code> + 重排 <code>spots.sort_order</code>：先把这一天的序号全挪到负数区（绕开 <code>uq_spots_day_order</code> 的即时检查）再写回 0..n-1。<b>行不删不建，打卡记录天然保住</b>；撞锁 rollback 后 0.6s / 1.2s 重试 3 次</div>
+  </div>
+  <div style="text-align:center;color:#b4561d;font-size:13px;line-height:1.6;">↓ 模型没给成（超时 / JSON 坏 / 名字对不上）</div>
+
+  <div style="border:1px solid #bbb;border-radius:10px;padding:8px 12px;background:#fff;">
+    <div style="font-weight:700;font-size:14px;">兜底 _fallback_note（代码）</div>
+    <div style="font-size:13px;color:#555;">不走模型也能给一版人话：删除用 <code>_note_without</code> 剔掉提到它的句子；新增补一句「另新增了一站」。顺序保持删/加之后的原样</div>
+  </div>
+  <div style="text-align:center;color:#b4561d;font-size:13px;line-height:1.6;">↓ 前端轮询 GET /trips/{id}</div>
+  <div style="background:#f6efe8;border:1px solid #ddc9b5;border-radius:10px;padding:8px 12px;font-size:14px;text-align:center;"><b>END → organizing_days 清空，页面整块换成新版</b></div>
+</div>
+
+<div style="margin-top:10px;background:#fdf6ee;border:1px dashed #d8a97b;border-radius:10px;padding:8px 12px;font-size:13px;color:#6b4a2e;">
+<b>动作整理要点</b>：<b>只动被改的那一天</b>（删了不补位、加了只进这一天）；<b>先落库立刻返回</b>，模型那十几秒在后台跑，用户不用盯着转圈；全局锁 + 同天合并保证并发安全；所有模型输出都要过 <code>accept</code> 才写库。
+</div>
+</div>
+</div>
+
+<!-- ═══════════════ 共享底座 + 外部依赖 ═══════════════ -->
+<div style="margin-top:18px;display:grid;grid-template-columns:1.15fr 0.85fr;gap:18px;align-items:start;">
+
+<div style="background:#fff;border:2px solid #2e7d32;border-radius:14px;padding:14px;box-sizing:border-box;">
+<div style="font-size:16px;font-weight:700;color:#2e7d32;margin-bottom:8px;">③ 共享底座 shared/（生成与整理共同依赖，不反向依赖任何阶段）</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:13px;">
+  <span style="background:#eef7ee;border:1px solid #bfe3c1;border-radius:8px;padding:5px 10px;"><b>state</b><br>PlannerState（生成图状态）</span>
+  <span style="background:#eef7ee;border:1px solid #bfe3c1;border-radius:8px;padding:5px 10px;"><b>schemas</b><br>P3/P4 LLM 输出契约（Pydantic；P1/P2 表单直通）</span>
+  <span style="background:#eef7ee;border:1px solid #bfe3c1;border-radius:8px;padding:5px 10px;"><b>support</b><br>几何/转换：_assemble_days 结构合成与文案回填、_note_without 剔句、_requirements_from_row 回读偏好</span>
+  <span style="background:#eef7ee;border:1px solid #bfe3c1;border-radius:8px;padding:5px 10px;"><b>prompts</b><br>生成阶段提示词模板</span>
+  <span style="background:#eef7ee;border:1px solid #bfe3c1;border-radius:8px;padding:5px 10px;"><b>io</b><br>LLM/MCP 客户端封装（并行调用）</span>
+</div>
+</div>
+
+<div style="background:#fff;border:2px solid #888;border-radius:14px;padding:14px;box-sizing:border-box;">
+<div style="font-size:16px;font-weight:700;color:#555;margin-bottom:8px;">④ 外部依赖</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:13px;">
+  <span style="background:#f1f1f4;border:1px solid #d8d8de;border-radius:8px;padding:5px 10px;"><b>DeepSeek</b><br>chat / chat_structured（生成 P3、P4 与整理时的 order+note 都用它）</span>
+  <span style="background:#f1f1f4;border:1px solid #d8d8de;border-radius:8px;padding:5px 10px;"><b>MCP attraction</b><br>高德 POI：候选搜索（多页并行）</span>
+  <span style="background:#f1f1f4;border:1px solid #d8d8de;border-radius:8px;padding:5px 10px;"><b>MCP weather</b><br>天气（gather_info 并行查）</span>
+  <span style="background:#f1f1f4;border:1px solid #d8d8de;border-radius:8px;padding:5px 10px;"><b>guide_rag</b><br>攻略检索（enrich_spots 补介绍）</span>
+  <span style="background:#f1f1f4;border:1px solid #d8d8de;border-radius:8px;padding:5px 10px;"><b>MySQL</b><br>trips / day_plans / spots（仅端点读写）</span>
+</div>
+</div>
+</div>
+
+<!-- ═══════════════ 数据流要点 ═══════════════ -->
+<div style="margin-top:18px;background:#fff;border:1px solid #ddd;border-radius:14px;padding:14px;">
+<div style="font-size:16px;font-weight:700;margin-bottom:8px;">数据流逻辑小结（图上核心逻辑）</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;font-size:14px;">
+<div style="background:#f7f8fa;border-radius:10px;padding:10px;"><b>1. 分工原则「模型主导决策，代码守住事实」</b><br>LLM 干挑点、写文案、判意图、选 op；代码干查数据、算几何、合成结构、逐条校验。模型的任何输出都要过一道代码校验才生效。</div>
+<div style="background:#f7f8fa;border-radius:10px;padding:10px;"><b>2. 生成不落库，整理只碰一天</b><br>生成图产出行程不落库（图内无中断点，一次调用跑完）；落库之后改动都从库里读、改动秒级落库、后台只整理被改的那一天 —— 生成期的缺陷可以随时改，改动面也限定在那一天。</div>
+<div style="background:#f7f8fa;border-radius:10px;padding:10px;"><b>3. 数据形态沿链演变</b><br>一句话 → 需求单 → 候选列表 → 天数骨架 → 完整行程 → MySQL → 整理后的那一版。每步都只加字段、不丢前一步的约束。</div>
+<div style="background:#f7f8fa;border-radius:10px;padding:10px;"><b>4. 整理是「动作先落、模型后补」而非「等模型再写库」</b><br>用户点下去的那一刻库已经变了、接口已经返回，模型在后台把顺序和文案补上；写库只 UPDATE 这一天的 note 与 sort_order，行不删不建。</div>
+</div>
+</div>
+
+</div>
+</div>
+</html>
